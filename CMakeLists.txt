@@ -28,7 +28,7 @@ else()
 endif()
 find_package(SFML 3.1 REQUIRED COMPONENTS Graphics Audio Window System HINTS "${SFML_LOCAL_HINT}")
 
-add_executable(Enginio2Dw
+add_executable(Enginio2D
         src/app/main.cpp
         src/input/Gamepad.cpp
         src/sim/Engine.cpp
@@ -39,6 +39,8 @@ add_executable(Enginio2Dw
         src/ui/Widgets.cpp
         src/ui/FileBrowser.cpp
         src/ui/Editor.cpp
+        src/ui/Strings.cpp
+        src/ui/Settings.cpp
 )
 target_include_directories(Enginio2D PRIVATE src)
 
@@ -49,6 +51,7 @@ add_executable(enginio_validate
         src/sim/Engine.cpp
         src/sim/EngineDesign.cpp
         src/sim/Drivetrain.cpp
+        src/ui/Strings.cpp
 )
 target_include_directories(enginio_validate PRIVATE src)
 target_link_libraries(Enginio2D PRIVATE SFML::Graphics SFML::Audio SFML::Window SFML::System)

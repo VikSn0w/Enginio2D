@@ -29,6 +29,11 @@ public:
     // Set when bindings were read from disk at startup, so the controls tab can
     // say whether it is showing what was saved or what was guessed.
     bool padLoaded = false;
+    // Set by main() from settings.json at startup, and by the Appearance tab's
+    // language choice thereafter. wantsSaveSettings tells main() to persist it,
+    // the same handshake padLoaded's caller uses for controls.json.
+    int  languageIndex = 0;   // 0 English, 1 Italian
+    bool wantsSaveSettings = false;
 
     // Draws the whole overlay. `dirty` says the design on screen is ahead of
     // the engine that is running, which is what the Apply button lights up for.

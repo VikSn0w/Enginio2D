@@ -1,5 +1,7 @@
 #include "input/Gamepad.h"
 
+#include "ui/Strings.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,11 +14,6 @@ namespace input {
 namespace {
 
 constexpr int kAxisCount = static_cast<int>(sf::Joystick::AxisCount);
-
-const char* const kControlNames[kControlCount] = {
-    "THROTTLE", "BRAKE", "CLUTCH",
-    "SHIFT UP", "SHIFT DOWN", "STARTER", "IGNITION", "NEUTRAL"
-};
 
 const char* const kControlKeys[kControlCount] = {
     "throttle", "brake", "clutch",
@@ -63,8 +60,17 @@ Binding buttonBinding(int device, int button) {
 } // namespace
 
 const char* controlName(Control c) {
-    const int i = static_cast<int>(c);
-    return (i >= 0 && i < kControlCount) ? kControlNames[i] : "?";
+    switch (c) {
+    case Control::Throttle:   return ui::tr(ui::Str::Throttle);
+    case Control::Brake:      return ui::tr(ui::Str::Brake);
+    case Control::Clutch:     return ui::tr(ui::Str::Clutch);
+    case Control::ShiftUp:    return ui::tr(ui::Str::ShiftUpWord);
+    case Control::ShiftDown:  return ui::tr(ui::Str::ShiftDownWord);
+    case Control::Starter:    return ui::tr(ui::Str::StarterWord);
+    case Control::Ignition:   return ui::tr(ui::Str::Ignition);
+    case Control::Neutral:    return ui::tr(ui::Str::NeutralWord);
+    default:                  return "?";
+    }
 }
 
 bool controlIsAxis(Control c) {

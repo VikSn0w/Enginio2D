@@ -3,5 +3,7 @@ cmake-build-*/
 .idea/
 *.user
 
-# Control bindings are per person and per device, not part of the project.
+# Control bindings and app preferences (language...) are per person and per
+# device, not part of the project.
 controls.json
+settings.json

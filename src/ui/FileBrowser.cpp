@@ -1,5 +1,7 @@
 #include "ui/FileBrowser.h"
 
+#include "ui/Strings.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -125,13 +127,13 @@ FileBrowser::Result FileBrowser::draw(Ui& ui, float x, float y, float w, float h
     ui.rect(x - 6.0f, y - 6.0f, w + 12.0f, h + 12.0f, sf::Color(0, 0, 0, 150));
     ui.rect(x, y, w, h, pal.panel, pal.line, 1.0f);
 
-    ui.text("ENGINE FILES", x + 14.0f, y + 12.0f, 15, pal.text);
+    ui.text(tr(Str::EngineFiles), x + 14.0f, y + 12.0f, 15, pal.text);
     ui.text(m_dir, x + 14.0f, y + 32.0f, 12, pal.dim);
-    if (ui.button("CLOSE", x + w - 78.0f, y + 10.0f, 64.0f, 24.0f)) {
+    if (ui.button(tr(Str::Close), x + w - 78.0f, y + 10.0f, 64.0f, 24.0f)) {
         m_visible = false;
         return result;
     }
-    if (ui.button("REFRESH", x + w - 158.0f, y + 10.0f, 72.0f, 24.0f)) rescan();
+    if (ui.button(tr(Str::Refresh), x + w - 158.0f, y + 10.0f, 72.0f, 24.0f)) rescan();
 
     // ---- Listing -----------------------------------------------------------
     const float listTop = y + 54.0f;
@@ -174,16 +176,16 @@ FileBrowser::Result FileBrowser::draw(Ui& ui, float x, float y, float w, float h
     // ---- Filename and actions ----------------------------------------------
     const float footY = y + h - 74.0f;
     ui.column(x + 14.0f, footY, w - 200.0f);
-    ui.textField("FILE NAME", m_filename, 64);
+    ui.textField(tr(Str::FileName), m_filename, 64);
 
     const float bx = x + w - 178.0f;
-    if (ui.button("OPEN", bx, footY + 4.0f, 78.0f, 26.0f) && !m_filename.empty()) {
+    if (ui.button(tr(Str::Open), bx, footY + 4.0f, 78.0f, 26.0f) && !m_filename.empty()) {
         result.action = Action::Open;
         result.path = (fs::path(m_dir) / m_filename).string();
         m_visible = false;
         return result;
     }
-    if (ui.button("SAVE", bx + 86.0f, footY + 4.0f, 78.0f, 26.0f) && !m_filename.empty()) {
+    if (ui.button(tr(Str::Save), bx + 86.0f, footY + 4.0f, 78.0f, 26.0f) && !m_filename.empty()) {
         std::string name = m_filename;
         if (name.find('.') == std::string::npos) name += ".json";
         result.action = Action::Save;
@@ -194,30 +196,31 @@ FileBrowser::Result FileBrowser::draw(Ui& ui, float x, float y, float w, float h
 
     // Delete asks twice, and names the file it is about to remove.
     const bool armed = !m_pendingDelete.empty();
-    if (ui.button(armed ? "CONFIRM" : "DELETE", bx, footY + 36.0f, 78.0f, 24.0f, armed,
+    if (ui.button(armed ? tr(Str::Confirm) : tr(Str::Delete), bx, footY + 36.0f, 78.0f, 24.0f, armed,
                   armed ? sf::Color(200, 70, 60) : sf::Color::Transparent)) {
         if (armed) {
             std::error_code ec;
             const bool ok = fs::remove(fs::path(m_dir) / m_pendingDelete, ec);
-            m_message = ok ? "Deleted " + m_pendingDelete : "Could not delete " + m_pendingDelete;
+            m_message = ok ? tr(Str::DeletedX) + m_pendingDelete
+                          : tr(Str::CouldNotDeleteX) + m_pendingDelete;
             m_pendingDelete.clear();
             rescan();
         } else if (m_selected >= 0 &&
                    !m_entries[static_cast<std::size_t>(m_selected)].directory) {
             m_pendingDelete = m_entries[static_cast<std::size_t>(m_selected)].name;
-            m_message = "Delete " + m_pendingDelete + "? Press again.";
+            m_message = tr(Str::DeleteWord) + m_pendingDelete + tr(Str::DeleteConfirmPrompt);
         } else {
-            m_message = "Select a file first";
+            m_message = tr(Str::SelectFileFirst);
         }
     }
-    if (ui.button("NEW FOLDER", bx + 86.0f, footY + 36.0f, 78.0f, 24.0f)) {
+    if (ui.button(tr(Str::NewFolder), bx + 86.0f, footY + 36.0f, 78.0f, 24.0f)) {
         std::error_code ec;
         const std::string folder = m_filename.empty() ? std::string("new folder") : m_filename;
         if (fs::create_directory(fs::path(m_dir) / folder, ec)) {
-            m_message = "Created " + folder;
+            m_message = tr(Str::CreatedX) + folder;
             rescan();
         } else {
-            m_message = "Could not create " + folder;
+            m_message = tr(Str::CouldNotCreateX) + folder;
         }
     }
 

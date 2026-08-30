@@ -1,5 +1,7 @@
 #include "sim/EngineDesign.h"
 
+#include "ui/Strings.h"
+
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -12,26 +14,6 @@ namespace sim {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-
-const char* kLayoutN[]     = {"Inline", "V", "Flat / boxer", "W"};
-const char* kCrankN[]      = {"Even fire", "Crossplane", "Odd fire (shared pin)"};
-const char* kValvetrainN[] = {"OHV pushrod", "SOHC", "DOHC", "Desmodromic", "Pneumatic"};
-const char* kMetalN[]      = {"Steel", "Sodium filled", "Titanium", "Ceramic"};
-const char* kCamN[]        = {"Stock", "Street", "Sport", "Race"};
-const char* kPortN[]       = {"As cast", "Hand ported", "CNC ported"};
-const char* kFuelN[]       = {"Petrol 91 RON", "Petrol 95 RON", "Petrol 98 RON",
-                              "Race fuel 110", "E85", "Ethanol E100", "Methanol",
-                              "LPG", "CNG", "Diesel", "Nitromethane", "Hydrogen"};
-const char* kFuelSysN[]    = {"Carburettor", "Port injection", "Direct injection"};
-const char* kCoolingN[]    = {"Liquid", "Air", "Oil cooled"};
-const char* kOilN[]        = {"0W-20", "5W-30", "10W-40", "15W-50", "20W-60",
-                              "10W-60 race"};
-const char* kChargerN[]    = {"Naturally aspirated", "Turbocharger",
-                              "Roots blower", "Centrifugal blower"};
-const char* kHeaderN[]     = {"Log manifold", "4-into-1 header", "Tri-Y header",
-                              "Per-bank collectors", "Open individual pipes"};
-const char* kMufflerN[]    = {"Straight through", "Chambered", "Absorption", "Quiet OEM"};
-const char* kThemeN[]      = {"Graphite", "Midnight", "Slate", "Blueprint"};
 
 // Fuel properties. What separates one fuel from another in a cycle simulation
 // is energy per kilogram, the air it needs, the heat it takes out of the charge
@@ -221,20 +203,101 @@ void computeFiring(const EngineDesign& d, std::vector<double>& phases,
 
 } // namespace
 
-const char* const* layoutNames()     { return kLayoutN; }
-const char* const* crankNames()      { return kCrankN; }
-const char* const* valvetrainNames() { return kValvetrainN; }
-const char* const* valveMetalNames() { return kMetalN; }
-const char* const* camNames()        { return kCamN; }
-const char* const* portNames()       { return kPortN; }
-const char* const* fuelNames()       { return kFuelN; }
-const char* const* coolingNames() { return kCoolingN; }
-const char* const* fuelSystemNames() { return kFuelSysN; }
-const char* const* oilNames()        { return kOilN; }
-const char* const* chargerNames()    { return kChargerN; }
-const char* const* headerNames()     { return kHeaderN; }
-const char* const* mufflerNames()    { return kMufflerN; }
-const char* const* themeNames()      { return kThemeN; }
+// Rebuilt from the current language every call, rather than cached: these are
+// only asked for while a tab that shows them is actually being drawn, so the
+// cost is trivial and the alternative is a stale array after a language
+// switch.
+const char* const* layoutNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::LayoutInline);  a[1] = ui::tr(ui::Str::LayoutV);
+    a[2] = ui::tr(ui::Str::LayoutFlatBoxer); a[3] = ui::tr(ui::Str::LayoutW);
+    return a;
+}
+const char* const* crankNames() {
+    static const char* a[3];
+    a[0] = ui::tr(ui::Str::CrankEvenFire); a[1] = ui::tr(ui::Str::CrankCrossplane);
+    a[2] = ui::tr(ui::Str::CrankOddFire);
+    return a;
+}
+const char* const* valvetrainNames() {
+    static const char* a[5];
+    a[0] = ui::tr(ui::Str::VtOhv);   a[1] = ui::tr(ui::Str::VtSohc);
+    a[2] = ui::tr(ui::Str::VtDohc);  a[3] = ui::tr(ui::Str::VtDesmo);
+    a[4] = ui::tr(ui::Str::VtPneumatic);
+    return a;
+}
+const char* const* valveMetalNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::MetalSteel);   a[1] = ui::tr(ui::Str::MetalSodium);
+    a[2] = ui::tr(ui::Str::MetalTitanium); a[3] = ui::tr(ui::Str::MetalCeramic);
+    return a;
+}
+const char* const* camNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::CamStock);  a[1] = ui::tr(ui::Str::CamStreet);
+    a[2] = ui::tr(ui::Str::CamSport);  a[3] = ui::tr(ui::Str::CamRace);
+    return a;
+}
+const char* const* portNames() {
+    static const char* a[3];
+    a[0] = ui::tr(ui::Str::PortAsCast); a[1] = ui::tr(ui::Str::PortHand);
+    a[2] = ui::tr(ui::Str::PortCnc);
+    return a;
+}
+const char* const* fuelNames() {
+    static const char* a[12];
+    a[0] = ui::tr(ui::Str::FuelPetrol91);   a[1] = ui::tr(ui::Str::FuelPetrol95);
+    a[2] = ui::tr(ui::Str::FuelPetrol98);   a[3] = ui::tr(ui::Str::FuelRace110);
+    a[4] = ui::tr(ui::Str::FuelE85);        a[5] = ui::tr(ui::Str::FuelEthanol100);
+    a[6] = ui::tr(ui::Str::FuelMethanol);   a[7] = ui::tr(ui::Str::FuelLpg);
+    a[8] = ui::tr(ui::Str::FuelCng);        a[9] = ui::tr(ui::Str::FuelDiesel);
+    a[10] = ui::tr(ui::Str::FuelNitromethane); a[11] = ui::tr(ui::Str::FuelHydrogen);
+    return a;
+}
+const char* const* coolingNames() {
+    static const char* a[3];
+    a[0] = ui::tr(ui::Str::CoolLiquid); a[1] = ui::tr(ui::Str::CoolAir);
+    a[2] = ui::tr(ui::Str::CoolOil);
+    return a;
+}
+const char* const* fuelSystemNames() {
+    static const char* a[3];
+    a[0] = ui::tr(ui::Str::FsCarburettor); a[1] = ui::tr(ui::Str::FsPort);
+    a[2] = ui::tr(ui::Str::FsDirect);
+    return a;
+}
+const char* const* oilNames() {
+    static const char* a[6];
+    a[0] = ui::tr(ui::Str::Oil0W20);  a[1] = ui::tr(ui::Str::Oil5W30);
+    a[2] = ui::tr(ui::Str::Oil10W40); a[3] = ui::tr(ui::Str::Oil15W50);
+    a[4] = ui::tr(ui::Str::Oil20W60); a[5] = ui::tr(ui::Str::OilRace);
+    return a;
+}
+const char* const* chargerNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::ChargerNone);  a[1] = ui::tr(ui::Str::ChargerTurbo);
+    a[2] = ui::tr(ui::Str::ChargerRoots); a[3] = ui::tr(ui::Str::ChargerCentrifugal);
+    return a;
+}
+const char* const* headerNames() {
+    static const char* a[5];
+    a[0] = ui::tr(ui::Str::HdrLog);       a[1] = ui::tr(ui::Str::HdrFourIntoOne);
+    a[2] = ui::tr(ui::Str::HdrTriY);      a[3] = ui::tr(ui::Str::HdrPerBank);
+    a[4] = ui::tr(ui::Str::HdrOpen);
+    return a;
+}
+const char* const* mufflerNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::MufStraight);  a[1] = ui::tr(ui::Str::MufChambered);
+    a[2] = ui::tr(ui::Str::MufAbsorption); a[3] = ui::tr(ui::Str::MufQuiet);
+    return a;
+}
+const char* const* themeNames() {
+    static const char* a[4];
+    a[0] = ui::tr(ui::Str::ThemeGraphite); a[1] = ui::tr(ui::Str::ThemeMidnight);
+    a[2] = ui::tr(ui::Str::ThemeSlate);    a[3] = ui::tr(ui::Str::ThemeBlueprint);
+    return a;
+}
 
 double maxValveFraction(int intakeValves, int exhaustValves) {
     const int total = std::max(2, intakeValves + exhaustValves);

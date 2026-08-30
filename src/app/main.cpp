@@ -14,6 +14,8 @@
 #include "sim/Engine.h"
 #include "sim/EngineDesign.h"
 #include "ui/Editor.h"
+#include "ui/Settings.h"
+#include "ui/Strings.h"
 #include "ui/Widgets.h"
 
 namespace {
@@ -66,10 +68,10 @@ sf::Color chargeColour(float tempK) {
 }
 
 const char* strokeName(float phase) {
-    return phase < 180.0f ? "POWER"
-         : phase < 360.0f ? "EXHAUST"
-         : phase < 540.0f ? "INTAKE"
-                          : "COMPRESSION";
+    return phase < 180.0f ? ui::tr(ui::Str::PhasePower)
+         : phase < 360.0f ? ui::tr(ui::Str::PhaseExhaust)
+         : phase < 540.0f ? ui::tr(ui::Str::PhaseIntake)
+                          : ui::tr(ui::Str::PhaseCompression);
 }
 
 // ---------------------------------------------------------------------------
@@ -518,7 +520,7 @@ void drawEngineTop(ui::Ui& u, const sim::EngineParams& p, const sim::Snapshot& s
     // The panel frame carries the title; the bank labels get their own line so
     // the two cannot collide on a V.
     u.rect(x + 14.0f, y + 15.0f, 3.0f, 11.0f, pal.accent);
-    u.text("ENGINE FROM ABOVE", x + 24.0f, y + 13.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::EngineFromAbove), x + 24.0f, y + 13.0f, 13, pal.dim);
 
     const int n = std::max(1, s.cylinderCount);
     const int banks = std::clamp(p.banks, 1, 4);
@@ -561,7 +563,7 @@ void drawValveDiagram(ui::Ui& u, const sim::EngineParams& p, float camAdvance,
                       const sim::CylinderView& c, float x, float y, float w, float h) {
     const ui::Palette& pal = u.pal();
     panel(u, x, y, w, h);
-    u.text("VALVE LIFT / CRANK ANGLE", x + 12.0f, y + 8.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::ValveLiftCrankAngle), x + 12.0f, y + 8.0f, 13, pal.dim);
 
     const float x0 = x + 44.0f, x1 = x + w - 12.0f;
     const float yb = y + h - 24.0f, yt = y + 34.0f;
@@ -681,12 +683,12 @@ void drawTacho(ui::Ui& u, float cx, float cy, float radius, const sim::Snapshot&
 
     u.rect(cx - 9.0f, cy - 9.0f, 18.0f, 18.0f, pal.line);
     u.centred(fmt("%.0f", s.rpm), cx, cy + 20.0f, 32, pal.text);
-    u.centred("rpm", cx, cy + 62.0f, 13, pal.dim);
+    u.centred(ui::tr(ui::Str::Rpm), cx, cy + 62.0f, 13, pal.dim);
 }
 
 void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
     const ui::Palette& pal = u.pal();
-    u.text("TRANSMISSION", x, y, 13, pal.dim);
+    u.text(ui::tr(ui::Str::Transmission), x, y, 13, pal.dim);
 
     const int slots = std::max(2, s.gearCount + 1);
     const float bw = (w - (slots - 1) * 6.0f) / slots;
@@ -698,18 +700,18 @@ void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
                   y + 26.0f, 18, active ? sf::Color(20, 22, 28) : pal.dim);
     }
 
-    u.text("ROAD SPEED", x, y + 68.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::RoadSpeed), x, y + 68.0f, 13, pal.dim);
     u.right(fmt("%.0f km/h", s.speedKph), x + w, y + 64.0f, 22, pal.text);
 
     // The pedal and what the disc is doing about it are two different things,
     // and with a manual clutch both matter: the pedal is where your foot is,
     // the clamp is how much torque the disc can hold there.
-    u.text("CLUTCH PEDAL", x, y + 100.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::ClutchPedal), x, y + 100.0f, 13, pal.dim);
     u.rect(x + w * 0.45f, y + 100.0f, w * 0.55f, 10.0f, pal.grid);
     u.rect(x + w * 0.45f, y + 100.0f, w * 0.55f * std::clamp(s.clutchPedal, 0.0f, 1.0f),
            10.0f, pal.intake);
 
-    u.text("CLAMP", x, y + 118.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::Clamp), x, y + 118.0f, 13, pal.dim);
     u.rect(x + w * 0.45f, y + 118.0f, w * 0.55f, 10.0f, pal.grid);
     u.rect(x + w * 0.45f, y + 118.0f, w * 0.55f * std::clamp(s.clutchLock, 0.0f, 1.0f),
            10.0f, std::abs(s.clutchSlip) > 120.0f ? pal.alert : pal.good);
@@ -735,7 +737,7 @@ void drawPressureTrace(ui::Ui& u, const sim::Engine& engine, const sim::Cylinder
                        float x, float y, float w, float h, float peakHint) {
     const ui::Palette& pal = u.pal();
     panel(u, x, y, w, h);
-    u.text("CYLINDER PRESSURE / CRANK ANGLE", x + 12.0f, y + 8.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::CylinderPressureCrankAngle), x + 12.0f, y + 8.0f, 13, pal.dim);
 
     // The scale follows the engine: 90 bar suits a stock four, and hides most
     // of the trace on something with two bar of boost.
@@ -770,7 +772,7 @@ void drawScope(ui::Ui& u, const audio::EngineSound& sound, float x, float y,
                float w, float h) {
     const ui::Palette& pal = u.pal();
     panel(u, x, y, w, h);
-    u.text("EXHAUST WAVEFORM", x + 12.0f, y + 8.0f, 13, pal.dim);
+    u.text(ui::tr(ui::Str::ExhaustWaveform), x + 12.0f, y + 8.0f, 13, pal.dim);
 
     const std::size_t n = audio::EngineSound::kScope;
     const std::size_t head = sound.scopeHead();
@@ -793,18 +795,18 @@ void drawLamps(ui::Ui& u, const sim::Snapshot& s, const sim::EngineParams& p,
     const ui::Palette& pal = u.pal();
     struct Lamp { const char* name; bool on; sf::Color col; };
     const Lamp lamps[] = {
-        {"KNOCK", s.knock > 0.05f, pal.alert},
-        {"FLOAT", s.valveFloat > 0.02f, pal.alert},
-        {"OIL",   s.oilPressure < 0.9f && s.rpm > 300.0f, pal.alert},
-        {"COLD",  s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
-        {"BOOST", s.boost > 5.0f, pal.good},
+        {ui::tr(ui::Str::LampKnock), s.knock > 0.05f, pal.alert},
+        {ui::tr(ui::Str::LampFloat), s.valveFloat > 0.02f, pal.alert},
+        {ui::tr(ui::Str::LampOil),   s.oilPressure < 0.9f && s.rpm > 300.0f, pal.alert},
+        {ui::tr(ui::Str::LampCold),  s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
+        {ui::tr(ui::Str::LampBoost), s.boost > 5.0f, pal.good},
         // Three things only a driver-operated clutch can produce: an engine
         // dragged to a stop, tyres turning faster than the road, and a lever
         // pushed at a gearset that is still spinning.
-        {"STALL", s.stalled, pal.alert},
-        {"SPIN",  s.wheelSlip > 0.30f, pal.alert},
-        {"GRIND", s.gearGrind > 0.05f, pal.alert},
-        {"LIMIT", s.rpm > static_cast<float>(p.redline) - 100.0, pal.alert},
+        {ui::tr(ui::Str::LampStall), s.stalled, pal.alert},
+        {ui::tr(ui::Str::LampSpin),  s.wheelSlip > 0.30f, pal.alert},
+        {ui::tr(ui::Str::LampGrind), s.gearGrind > 0.05f, pal.alert},
+        {ui::tr(ui::Str::LampLimit), s.rpm > static_cast<float>(p.redline) - 100.0, pal.alert},
     };
     const int n = static_cast<int>(sizeof(lamps) / sizeof(lamps[0]));
     const float bw = (w - (n - 1) * 6.0f) / n;
@@ -850,6 +852,14 @@ int main() {
     if (input::loadBindings(pad.bindings(), padPath)) editor.padLoaded = true;
     pad.start();
 
+    // Language is a personal setting, not part of the engine design - loaded
+    // from its own file the same way the control bindings are.
+    ui::Settings settings;
+    if (ui::loadSettings(settings, ui::settingsPath())) {
+        editor.languageIndex = settings.language == ui::Lang::Italian ? 1 : 0;
+    }
+    ui::setLanguage(settings.language);
+
     sound.setVolume(60.0f);
     sound.play();                             // the physics runs on EngineSound's own worker thread
 
@@ -872,11 +882,19 @@ int main() {
     while (window.isOpen()) {
         const float dt = std::min(0.1f, clock.restart().asSeconds());
 
+        // isKeyPressed/isButtonPressed/joystick state all poll the OS's global
+        // input state, not this window's - unlike pollEvent(), which only
+        // delivers events the window manager actually routed here. Without
+        // this the car keeps driving (and the mouse keeps dragging sliders)
+        // from keys and clicks aimed at whatever else is focused.
+        const bool focused = window.hasFocus();
+
         ui::InputState in;
         in.mouse = window.mapPixelToCoords(sf::Mouse::getPosition(window));
-        in.down = sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
-        in.fine = sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
-                  sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift);
+        in.down = focused && sf::Mouse::isButtonPressed(sf::Mouse::Button::Left);
+        in.fine = focused &&
+                  (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LShift) ||
+                   sf::Keyboard::isKeyPressed(sf::Keyboard::Key::RShift));
 
         pad.update(dt);
 
@@ -943,15 +961,16 @@ int main() {
 
         const bool driving = !gui.textFocused();
         // While a control is being rebound, the pad is answering a question
-        // rather than driving the car.
-        const bool padDrives = !pad.learning();
-        const bool wantThrottle = driving &&
+        // rather than driving the car. Joystick state is polled the same way
+        // keyboard state is, so it needs the same focus gate.
+        const bool padDrives = focused && !pad.learning();
+        const bool wantThrottle = focused && driving &&
             (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::W) ||
              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Up));
-        const bool wantBrake = driving &&
+        const bool wantBrake = focused && driving &&
             (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::Down) ||
              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::B));
-        const bool wantClutch = driving &&
+        const bool wantClutch = focused && driving &&
             (sf::Keyboard::isKeyPressed(sf::Keyboard::Key::C) ||
              sf::Keyboard::isKeyPressed(sf::Keyboard::Key::LControl));
 
@@ -986,13 +1005,13 @@ int main() {
         sound.setThrottle(throttleCmd);
         sound.setBrake(brakeCmd);
         sound.setClutch(clutchCmd);
-        sound.setStarter((driving && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) ||
-                         (padDrives && pad.held(input::Control::Starter)));
+        sound.setStarter(focused && ((driving && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) ||
+                                     (padDrives && pad.held(input::Control::Starter))));
 
         // Hold to watch the valvetrain: this scales the engine's own dt, not
         // the audio device's, so the crank on screen and the exhaust note's
         // pitch both drop together - real slow motion, not a slowed-down clip.
-        sound.setTimeScale(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::L) ? 0.15f : 1.0f);
+        sound.setTimeScale(focused && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::L) ? 0.15f : 1.0f);
 
         const sim::Snapshot s = sound.snapshot();
         const sim::CylinderView& c1 = s.cyl[0];
@@ -1012,7 +1031,7 @@ int main() {
         const float vw = viewCount > 0 ? (viewsRight - 12.0f - (viewCount - 1) * 8.0f) / viewCount
                                        : 0.0f;
         if (design.showCutaway) {
-            panelTitled(gui, vx, 12.0f, vw, 560.0f, "ENGINE SECTION");
+            panelTitled(gui, vx, 12.0f, vw, 560.0f, ui::tr(ui::Str::EngineSection));
             drawEngineSection(gui, params, s, design.valvetrain, vx, 12.0f, vw, 560.0f);
             vx += vw + 8.0f;
         }
@@ -1032,7 +1051,7 @@ int main() {
         const float rx = ix + 300.0f;
         const float rw = 1428.0f - rx;
         const float colW = (rw - 20.0f) * 0.5f;
-        gui.text("OUTPUT", rx, 34.0f, 13, palette.dim);
+        gui.text(ui::tr(ui::Str::Output), rx, 34.0f, 13, palette.dim);
         gui.right(fmt("%.1f", s.torque), rx + 150.0f, 50.0f, 28, palette.text);
         gui.text("N m", rx + 160.0f, 64.0f, 14, palette.dim);
         gui.right(fmt("%.1f", s.power), rx + 150.0f, 86.0f, 28, palette.text);
@@ -1040,52 +1059,50 @@ int main() {
         gui.right(fmt("%.0f hp", s.power * 1.34102f), rx + rw, 92.0f, 16, palette.dim);
 
         gui.column(rx, 142.0f, colW);
-        gui.readout("MANIFOLD", fmt("%.1f kPa", s.manifoldPressure));
-        gui.readout("BOOST", s.boost > 0.5f ? fmt("%.2f bar", s.boost * 0.01f)
+        gui.readout(ui::tr(ui::Str::ManifoldReadout), fmt("%.1f kPa", s.manifoldPressure));
+        gui.readout(ui::tr(ui::Str::Boost), s.boost > 0.5f ? fmt("%.2f bar", s.boost * 0.01f)
                                             : std::string("-"),
                     s.boost > 0.5f ? palette.good : palette.text);
-        gui.readout("CHARGE TEMP", fmt("%.0f K", s.chargeTemp));
-        gui.readout("VOL. EFFICIENCY", fmt("%.0f %%", s.volumetricEff * 100.0f));
-        gui.readout("RESIDUAL GAS", fmt("%.0f %%", s.residualFraction * 100.0f));
-        gui.readout("PEAK PRESSURE", fmt("%.1f bar", s.peakPressure));
-        gui.readout("EXHAUST TEMP", fmt("%.0f K", s.exhaustTemp),
+        gui.readout(ui::tr(ui::Str::ChargeTemp), fmt("%.0f K", s.chargeTemp));
+        gui.readout(ui::tr(ui::Str::VolEfficiency), fmt("%.0f %%", s.volumetricEff * 100.0f));
+        gui.readout(ui::tr(ui::Str::ResidualGas), fmt("%.0f %%", s.residualFraction * 100.0f));
+        gui.readout(ui::tr(ui::Str::PeakPressure), fmt("%.1f bar", s.peakPressure));
+        gui.readout(ui::tr(ui::Str::ExhaustTemp), fmt("%.0f K", s.exhaustTemp),
                     s.exhaustTemp > 1250.0f ? palette.alert : palette.text);
-        gui.readout("BACK PRESSURE", fmt("%.1f kPa", s.backPressure));
-        gui.readout("SPARK", fmt("%.1f deg", s.sparkAdvance));
-        gui.readout("KNOCK RETARD", fmt("%.1f deg", s.knockRetard),
+        gui.readout(ui::tr(ui::Str::BackPressure), fmt("%.1f kPa", s.backPressure));
+        gui.readout(ui::tr(ui::Str::Spark), fmt("%.1f deg", s.sparkAdvance));
+        gui.readout(ui::tr(ui::Str::KnockRetard), fmt("%.1f deg", s.knockRetard),
                     s.knockRetard > 0.5f ? palette.alert : palette.text);
-        gui.readout("CAM PHASE", fmt("%.1f deg", s.camAdvance));
+        gui.readout(ui::tr(ui::Str::CamPhase), fmt("%.1f deg", s.camAdvance));
 
         gui.column(rx + colW + 20.0f, 142.0f, colW);
-        gui.readout("AIR / FUEL", fmt("%.1f : 1", s.afr));
-        gui.readout("LAMBDA", fmt("%.2f", s.lambda),
+        gui.readout(ui::tr(ui::Str::AirFuel), fmt("%.1f : 1", s.afr));
+        gui.readout(ui::tr(ui::Str::Lambda), fmt("%.2f", s.lambda),
                     s.lambda > 1.05f ? palette.alert : palette.text);
-        gui.readout("FUEL FLOW", fmt("%.2f kg/h", s.fuelFlow));
-        gui.readout("BSFC", s.bsfc > 1.0f ? fmt("%.0f g/kWh", s.bsfc) : std::string("-"));
-        gui.readout("FRICTION", fmt("%.2f bar", s.fmep));
-        gui.readout("OIL TEMP", fmt("%.0f C", s.oilTemp - 273.15f));
-        gui.readout("OIL PRESSURE", fmt("%.2f bar", s.oilPressure),
+        gui.readout(ui::tr(ui::Str::FuelFlow), fmt("%.2f kg/h", s.fuelFlow));
+        gui.readout(ui::tr(ui::Str::Bsfc), s.bsfc > 1.0f ? fmt("%.0f g/kWh", s.bsfc) : std::string("-"));
+        gui.readout(ui::tr(ui::Str::Friction), fmt("%.2f bar", s.fmep));
+        gui.readout(ui::tr(ui::Str::OilTemp), fmt("%.0f C", s.oilTemp - 273.15f));
+        gui.readout(ui::tr(ui::Str::OilPressure), fmt("%.2f bar", s.oilPressure),
                     s.oilPressure < 0.9f && s.rpm > 300.0f ? palette.alert : palette.text);
-        gui.readout("VALVE FLOAT", fmt("%.0f %%", s.valveFloat * 100.0f),
+        gui.readout(ui::tr(ui::Str::ValveFloat), fmt("%.0f %%", s.valveFloat * 100.0f),
                     s.valveFloat > 0.02f ? palette.alert : palette.text);
-        gui.readout("IDLE VALVE", fmt("%.0f %%", s.idleValve * 100.0f));
-        gui.readout("CLUTCH SLIP", fmt("%.0f rpm", s.clutchSlip));
-        gui.readout("WHEEL SLIP", fmt("%.0f %%", s.wheelSlip * 100.0f),
+        gui.readout(ui::tr(ui::Str::IdleValve), fmt("%.0f %%", s.idleValve * 100.0f));
+        gui.readout(ui::tr(ui::Str::ClutchSlip), fmt("%.0f rpm", s.clutchSlip));
+        gui.readout(ui::tr(ui::Str::WheelSlip), fmt("%.0f %%", s.wheelSlip * 100.0f),
                     s.wheelSlip > 0.30f ? palette.alert : palette.text);
-        gui.readout("KNOCK", fmt("%.0f %%", s.knock * 100.0f),
+        gui.readout(ui::tr(ui::Str::LampKnock), fmt("%.0f %%", s.knock * 100.0f),
                     s.knock > 0.05f ? palette.alert : palette.text);
 
-        drawBar(gui, "THROTTLE", s.throttle, rx, 404.0f, rw, palette.accent);
-        drawBar(gui, "BRAKE", s.brake, rx, 438.0f, rw, palette.exhaust);
-        drawBar(gui, "CLUTCH", s.clutchPedal, rx, 472.0f, rw, palette.intake);
+        drawBar(gui, ui::tr(ui::Str::Throttle), s.throttle, rx, 404.0f, rw, palette.accent);
+        drawBar(gui, ui::tr(ui::Str::Brake), s.brake, rx, 438.0f, rw, palette.exhaust);
+        drawBar(gui, ui::tr(ui::Str::Clutch), s.clutchPedal, rx, 472.0f, rw, palette.intake);
         drawLamps(gui, s, params, rx, 494.0f, rw);
 
         gui.text(design.name, ix + 18.0f, 500.0f, 15, palette.accent);
-        gui.text(ignition ? "IGNITION ON" : "IGNITION OFF", ix + 18.0f, 522.0f, 13,
-                 ignition ? palette.good : palette.alert);
-        gui.text("W throttle   DOWN brake   C clutch   S starter   Q/E shift   "
-                 "0-8 gear   I ignition   TAB editor   ESC quit",
-                 ix + 18.0f, 544.0f, 12, palette.dim);
+        gui.text(ignition ? ui::tr(ui::Str::IgnitionOn) : ui::tr(ui::Str::IgnitionOff),
+                 ix + 18.0f, 522.0f, 13, ignition ? palette.good : palette.alert);
+        gui.text(ui::tr(ui::Str::ControlsHint), ix + 18.0f, 544.0f, 12, palette.dim);
 
         // ---- Plots ----------------------------------------------------------
         drawValveDiagram(gui, params, s.camAdvance, c1, 12.0f, 584.0f, 480.0f, 216.0f);
@@ -1098,6 +1115,12 @@ int main() {
             if (res.changed) { pendingChange = true; applyTimer = 0.18f; }
             if (res.revert)  { design = applied; pendingChange = false; forceApply = false; }
             if (res.apply)   { pendingChange = true; forceApply = true; }
+            if (editor.wantsSaveSettings) {
+                settings.language = editor.languageIndex == 1 ? ui::Lang::Italian
+                                                              : ui::Lang::English;
+                ui::saveSettings(settings, ui::settingsPath());
+                editor.wantsSaveSettings = false;
+            }
         }
         gui.end();
 
