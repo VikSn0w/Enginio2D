@@ -34,7 +34,10 @@ sf::Font loadFont() {
     sf::Font font;
     for (const char* path : {"C:/Windows/Fonts/consola.ttf",
                              "C:/Windows/Fonts/segoeui.ttf",
-                             "C:/Windows/Fonts/arial.ttf"}) {
+                             "C:/Windows/Fonts/arial.ttf",
+                             "/System/Library/Fonts/Menlo.ttc",
+                             "/System/Library/Fonts/Helvetica.ttc",
+                             "/System/Library/Fonts/Supplemental/Arial.ttf"}) {
         if (font.openFromFile(path)) break;
     }
     return font;
@@ -202,7 +205,7 @@ struct Frame {
 } // namespace
 
 void drawEngineSection(ui::Ui& u, const sim::EngineParams& p, const sim::Snapshot& s,
-                       float x, float y, float w, float h) {
+                       int valvetrain, float x, float y, float w, float h) {
     const ui::Palette& pal = u.pal();
     const int banks = std::clamp(p.banks, 1, 4);
     const double bankAngle = p.banks > 1 ? p.bankAngle : 0.0;
@@ -318,21 +321,50 @@ void drawEngineSection(ui::Ui& u, const sim::EngineParams& p, const sim::Snapsho
         poly(u, head, headCol);
         outline(u, head, edge, 1.4f);
 
-        // Valves hang from the head into the bore, springs above them.
+        // Valves hang from the head into the bore. A spring-return valvetrain
+        // gets a coil spring above the stem, the same as ever. Desmodromic
+        // has no spring to show: instead two rocker fingers, each pivoted
+        // from a fixed point on the head, track the stem itself - one
+        // closing the gap to the tip as it opens the valve, the other
+        // holding a hooked contact on a collar to pull it shut again. Both
+        // are driven by the same real lift data as the spring case, so it
+        // opens and closes exactly when the spring version would.
         auto valve = [&](float ax, float lift01, sf::Color col) {
             const float travel = bore * 0.20f * std::clamp(lift01, 0.0f, 1.0f);
             const float seat = deck - travel;
             const float retainer = headTop - bore * 0.16f;
-            thick(u, f.pt(ax, seat), f.pt(ax, retainer + bore * 0.04f), bore * 0.06f, pal.metal);
             const float vr = bore * 0.20f;
             const std::vector<sf::Vector2f> vhead = {
                 f.pt(ax - vr, seat + bore * 0.06f), f.pt(ax + vr, seat + bore * 0.06f),
                 f.pt(ax + vr * 0.5f, seat - bore * 0.02f), f.pt(ax - vr * 0.5f, seat - bore * 0.02f)};
-            poly(u, vhead, col);
-            spring(u, f.pt(ax, retainer), f.pt(ax, seat + bore * 0.14f), bore * 0.12f, 5,
-                   std::max(1.8f, bore * 0.03f), mix(col, pal.text, 0.15f));
-            thick(u, f.pt(ax - vr * 0.75f, retainer), f.pt(ax + vr * 0.75f, retainer),
-                  bore * 0.055f, pal.metal);
+
+            if (valvetrain == static_cast<int>(sim::Valvetrain::Desmo)) {
+                // Rigid stem: unlike a spring perch, nothing here holds
+                // still, so the tip moves down by the same travel as the
+                // valve head.
+                const float stemTop = retainer + bore * 0.04f - travel;
+                thick(u, f.pt(ax, seat), f.pt(ax, stemTop), bore * 0.06f, pal.metal);
+                poly(u, vhead, col);
+
+                const float collar = stemTop - bore * 0.11f;
+                thick(u, f.pt(ax - vr * 0.55f, collar), f.pt(ax + vr * 0.55f, collar),
+                      bore * 0.05f, pal.metal);
+
+                const sf::Vector2f openPivot  = f.pt(ax + bore * 0.42f, retainer + bore * 0.14f);
+                const sf::Vector2f closePivot = f.pt(ax - bore * 0.42f, retainer + bore * 0.02f);
+                const sf::Color rockerCol = mix(pal.metal, pal.text, 0.1f);
+                thick(u, openPivot,  f.pt(ax, stemTop), bore * 0.05f, rockerCol);
+                thick(u, closePivot, f.pt(ax, collar),  bore * 0.05f, rockerCol);
+                disc(u, openPivot,  bore * 0.06f, pal.metal, edge, 1.0f);
+                disc(u, closePivot, bore * 0.06f, pal.metal, edge, 1.0f);
+            } else {
+                thick(u, f.pt(ax, seat), f.pt(ax, retainer + bore * 0.04f), bore * 0.06f, pal.metal);
+                poly(u, vhead, col);
+                spring(u, f.pt(ax, retainer), f.pt(ax, seat + bore * 0.14f), bore * 0.12f, 5,
+                       std::max(1.8f, bore * 0.03f), mix(col, pal.text, 0.15f));
+                thick(u, f.pt(ax - vr * 0.75f, retainer), f.pt(ax + vr * 0.75f, retainer),
+                      bore * 0.055f, pal.metal);
+            }
         };
         valve(-bore * 0.27f, c.intakeLift, pal.intake);
         valve(bore * 0.27f, c.exhaustLift, pal.exhaust);
@@ -819,7 +851,7 @@ int main() {
     pad.start();
 
     sound.setVolume(60.0f);
-    sound.play();                             // the physics runs on the audio thread
+    sound.play();                             // the physics runs on EngineSound's own worker thread
 
     // Keyboard pedals. A key is a switch and a pedal is not, so each one is
     // slewed at the rate a foot moves; an analog control is read straight and
@@ -957,6 +989,11 @@ int main() {
         sound.setStarter((driving && sf::Keyboard::isKeyPressed(sf::Keyboard::Key::S)) ||
                          (padDrives && pad.held(input::Control::Starter)));
 
+        // Hold to watch the valvetrain: this scales the engine's own dt, not
+        // the audio device's, so the crank on screen and the exhaust note's
+        // pitch both drop together - real slow motion, not a slowed-down clip.
+        sound.setTimeScale(sf::Keyboard::isKeyPressed(sf::Keyboard::Key::L) ? 0.15f : 1.0f);
+
         const sim::Snapshot s = sound.snapshot();
         const sim::CylinderView& c1 = s.cyl[0];
 
@@ -976,7 +1013,7 @@ int main() {
                                        : 0.0f;
         if (design.showCutaway) {
             panelTitled(gui, vx, 12.0f, vw, 560.0f, "ENGINE SECTION");
-            drawEngineSection(gui, params, s, vx, 12.0f, vw, 560.0f);
+            drawEngineSection(gui, params, s, design.valvetrain, vx, 12.0f, vw, 560.0f);
             vx += vw + 8.0f;
         }
         if (design.showTopView) {

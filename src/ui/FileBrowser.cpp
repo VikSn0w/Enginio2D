@@ -24,9 +24,10 @@ std::string modifiedString(const fs::path& p) {
     std::error_code ec;
     const auto t = fs::last_write_time(p, ec);
     if (ec) return "";
-    // file_clock to system_clock is only spelled portably in C++20 via
-    // clock_cast, which MSVC has.
-    const auto sys = std::chrono::clock_cast<std::chrono::system_clock>(t);
+    // Generic clock_cast isn't implemented by Apple's libc++; file_clock's
+    // own to_sys is the portable way to get to system_clock.
+    const auto sys = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
+        std::chrono::file_clock::to_sys(t));
     const std::time_t tt = std::chrono::system_clock::to_time_t(sys);
     std::tm tm{};
 #ifdef _WIN32

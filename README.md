@@ -39,6 +39,7 @@ too — an unoptimised build will not keep up with the audio thread.
 | `Q` / `E` | shift down / up |
 | `0`-`8`, `N` | select gear directly (0 or N is neutral) |
 | `I` | ignition on/off |
+| `L` | hold for slow motion (crank and exhaust note both slow down together) |
 | `F11` | fullscreen |
 | `Esc` | quit |
 

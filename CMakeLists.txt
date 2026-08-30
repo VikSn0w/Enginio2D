@@ -19,9 +19,16 @@ endif()
 set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release "")
 set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL Release "")
 
-find_package(SFML 3.1 REQUIRED COMPONENTS Graphics Audio Window System HINTS "deps/SFML/lib/cmake/SFML")
+# Windows vendors prebuilt SFML in deps/SFML; macOS/Linux build their own
+# into deps/SFML-macos (see README) since no matching prebuilt is vendored.
+if(WIN32)
+    set(SFML_LOCAL_HINT "deps/SFML/lib/cmake/SFML")
+else()
+    set(SFML_LOCAL_HINT "deps/SFML-macos/lib/cmake/SFML")
+endif()
+find_package(SFML 3.1 REQUIRED COMPONENTS Graphics Audio Window System HINTS "${SFML_LOCAL_HINT}")
 
-add_executable(Enginio2D
+add_executable(Enginio2Dw
         src/app/main.cpp
         src/input/Gamepad.cpp
         src/sim/Engine.cpp
@@ -46,8 +53,11 @@ add_executable(enginio_validate
 target_include_directories(enginio_validate PRIVATE src)
 target_link_libraries(Enginio2D PRIVATE SFML::Graphics SFML::Audio SFML::Window SFML::System)
 
-# SFML ships as DLLs: put them next to the executable.
-add_custom_command(TARGET Enginio2D POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        $<TARGET_RUNTIME_DLLS:Enginio2D> $<TARGET_FILE_DIR:Enginio2D>
-        COMMAND_EXPAND_LISTS)
+# SFML ships as DLLs on Windows: put them next to the executable. macOS/Linux
+# link the SFML libraries via rpath instead, so no copy is needed there.
+if(WIN32)
+    add_custom_command(TARGET Enginio2D POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_RUNTIME_DLLS:Enginio2D> $<TARGET_FILE_DIR:Enginio2D>
+            COMMAND_EXPAND_LISTS)
+endif()

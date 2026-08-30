@@ -1,7 +1,11 @@
 #include "audio/EngineSound.h"
 
+#include <SFML/Audio/PlaybackDevice.hpp>
+
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstring>
 
 namespace audio {
 namespace {
@@ -261,10 +265,29 @@ void Synth::step(const sim::Engine& engine, float gain, float& left, float& righ
 
 // ---------------------------------------------------------------------------
 EngineSound::EngineSound(sim::Engine& engine) : m_engine(engine) {
+    // Match the device's own rate so the backend never has to resample: a
+    // fixed-rate stream on a device that natively runs at a different rate
+    // (e.g. 44100 on a 48000 device, a very common mismatch on macOS) forces
+    // an on-the-fly resample on a non-integer ratio, which is audible as
+    // crackle that worsens as the signal's frequency content rises with rpm.
+    if (const auto rate = sf::PlaybackDevice::getDeviceSampleRate())
+        m_sampleRate = *rate;
+
     m_buffer.resize(kChunk * 2);        // stereo, interleaved
-    m_synth.init(engine.params(), static_cast<float>(kSampleRate));
+    m_ring.assign(kRingFrames * 2, 0);
+    m_synth.init(engine.params(), static_cast<float>(m_sampleRate));
     for (auto& s : m_scope) s.store(0.0f, std::memory_order_relaxed);
-    initialize(2, kSampleRate, {sf::SoundChannel::FrontLeft, sf::SoundChannel::FrontRight});
+    initialize(2, m_sampleRate, {sf::SoundChannel::FrontLeft, sf::SoundChannel::FrontRight});
+
+    // Started last, once everything it touches (m_ring, m_synth, m_engine...)
+    // is already fully constructed.
+    m_worker = std::thread(&EngineSound::workerLoop, this);
+}
+
+EngineSound::~EngineSound() {
+    stop();   // make sure the backend won't call onGetData/onSeek anymore
+    m_stopWorker.store(true, std::memory_order_release);
+    if (m_worker.joinable()) m_worker.join();
 }
 
 bool EngineSound::requestConfig(const sim::EngineParams& p, const sim::DrivetrainParams& t) {
@@ -277,8 +300,31 @@ bool EngineSound::requestConfig(const sim::EngineParams& p, const sim::Drivetrai
     return true;
 }
 
-bool EngineSound::onGetData(Chunk& chunk) {
-    const double dt = 1.0 / kSampleRate;
+void EngineSound::workerLoop() {
+    while (!m_stopWorker.load(std::memory_order_acquire)) {
+        const std::uint64_t w = m_writeFrame.load(std::memory_order_relaxed);
+        const std::uint64_t r = m_readFrame.load(std::memory_order_acquire);
+        if (w - r >= kLookaheadFrames) {
+            // Already far enough ahead: give the device thread a moment
+            // rather than spinning.
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+        produceChunk();
+    }
+}
+
+// Runs on the worker thread only: physics + synthesis for one chunk, written
+// into the ring at the current write position. This is the thread that owns
+// the engine and the synth state.
+void EngineSound::produceChunk() {
+    // Scaling this dt, rather than skipping engine.advance() calls or slowing
+    // playback, is what makes this real slow motion: the synth still renders
+    // one real audio sample per iteration below (so pitch and filter
+    // response stay correct), but the engine underneath it turns through
+    // less crank angle per sample - so both the crank on screen and the
+    // firing rate feeding the exhaust note genuinely slow down together.
+    const double dt = (1.0 / m_sampleRate) * static_cast<double>(m_timeScale.load(std::memory_order_relaxed));
 
     // A pending specification is applied here, on the thread that owns the
     // engine, at a chunk boundary - never mid-buffer.
@@ -287,7 +333,7 @@ bool EngineSound::onGetData(Chunk& chunk) {
         const int slot = m_cfgIndex.load(std::memory_order_acquire);
         m_engine.reconfigure(m_cfgParams[slot]);
         m_engine.drivetrain().setParams(m_cfgDrive[slot]);
-        m_synth.init(m_cfgParams[slot], static_cast<float>(kSampleRate));
+        m_synth.init(m_cfgParams[slot], static_cast<float>(m_sampleRate));
         m_configAck.store(gen, std::memory_order_release);
     }
 
@@ -307,14 +353,19 @@ bool EngineSound::onGetData(Chunk& chunk) {
     const float gain = m_gain.load(std::memory_order_relaxed);
     std::size_t head = m_scopeHead.load(std::memory_order_relaxed);
 
+    const std::uint64_t w = m_writeFrame.load(std::memory_order_relaxed);
+    const std::size_t ringFrames = m_ring.size() / 2;
+    const std::size_t base = static_cast<std::size_t>(w % ringFrames);
+
     for (std::size_t f = 0; f < kChunk; ++f) {
         m_engine.advance(dt);
 
         float left = 0.0f, right = 0.0f;
         m_synth.step(m_engine, gain, left, right);
 
-        m_buffer[f * 2 + 0] = static_cast<std::int16_t>(left  * 31000.0f);
-        m_buffer[f * 2 + 1] = static_cast<std::int16_t>(right * 31000.0f);
+        const std::size_t idx = (base + f) % ringFrames;
+        m_ring[idx * 2 + 0] = static_cast<std::int16_t>(left  * 31000.0f);
+        m_ring[idx * 2 + 1] = static_cast<std::int16_t>(right * 31000.0f);
 
         head = (head + 1) % kScope;
         m_scope[head].store(0.5f * (left + right), std::memory_order_relaxed);
@@ -325,6 +376,39 @@ bool EngineSound::onGetData(Chunk& chunk) {
     const int spare = 1 - m_snapIndex.load(std::memory_order_relaxed);
     m_snap[spare] = m_engine.snapshot();
     m_snapIndex.store(spare, std::memory_order_release);
+
+    // Publish last: everything above must be visible before a consumer can
+    // see these frames as available.
+    m_writeFrame.store(w + kChunk, std::memory_order_release);
+}
+
+// Runs on whatever thread the audio backend's real-time callback uses. Just
+// a memcpy out of the ring the worker keeps filled - see the class comment.
+bool EngineSound::onGetData(Chunk& chunk) {
+    const std::uint64_t w = m_writeFrame.load(std::memory_order_acquire);
+    const std::uint64_t r = m_readFrame.load(std::memory_order_relaxed);
+    const std::uint64_t avail = w - r;
+    const auto have = static_cast<std::size_t>(std::min<std::uint64_t>(avail, kChunk));
+
+    const std::size_t ringFrames = m_ring.size() / 2;
+    const std::size_t base = static_cast<std::size_t>(r % ringFrames);
+    const std::size_t firstRun = std::min(have, ringFrames - base);
+
+    std::memcpy(m_buffer.data(), m_ring.data() + base * 2,
+               firstRun * 2 * sizeof(std::int16_t));
+    if (firstRun < have) {
+        std::memcpy(m_buffer.data() + firstRun * 2, m_ring.data(),
+                   (have - firstRun) * 2 * sizeof(std::int16_t));
+    }
+    if (have < kChunk) {
+        // The worker hasn't produced enough yet (startup warm-up, or it got
+        // starved) - pad with silence rather than block the real-time
+        // callback waiting for it.
+        std::fill(m_buffer.begin() + static_cast<std::ptrdiff_t>(have * 2), m_buffer.end(),
+                  std::int16_t{0});
+    }
+
+    m_readFrame.store(r + have, std::memory_order_release);
 
     chunk.samples     = m_buffer.data();
     chunk.sampleCount = m_buffer.size();

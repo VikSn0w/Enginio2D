@@ -1,9 +1,11 @@
 #pragma once
 #include <SFML/Audio/SoundStream.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 #include "sim/Engine.h"
@@ -140,15 +142,38 @@ private:
     std::size_t m_widthIndex = 0;
 };
 
-// Drives the simulation at audio rate on the audio thread and streams the
-// result to the device.
+// Drives the simulation at audio rate on a dedicated worker thread, staying
+// a few chunks ahead in a ring buffer, and streams the result to the device.
+//
+// onGetData is called directly on whatever thread the audio backend's
+// real-time callback runs on, with no look-ahead of its own (miniaudio pulls
+// one chunk at a time, synchronously, exactly when the previous one runs
+// out). Doing the physics/synthesis work there ties the real-time deadline
+// to however long that work happens to take on a given call, which grows
+// with engine speed (more valve and combustion events per chunk) - fine most
+// of the time, but a single call arriving late during a spike is an audible
+// dropout. Generating a few chunks ahead on a worker thread means a spike
+// eats into that slack instead of the deadline, and onGetData itself is just
+// a memcpy out of the ring: its cost no longer depends on what the engine is
+// doing.
 class EngineSound : public sf::SoundStream {
 public:
-    static constexpr unsigned kSampleRate = 44100;
+    // Used only if the playback device won't report its own rate. Actual
+    // playback runs at whatever the device reports (see the constructor):
+    // running the stream at a rate the device doesn't natively support forces
+    // the backend to resample on the fly, which is audible as crackle on a
+    // non-integer ratio (e.g. a fixed 44100 stream on a 48000 device).
+    static constexpr unsigned kFallbackSampleRate = 44100;
     static constexpr std::size_t kChunk   = 512;   // frames
     static constexpr std::size_t kScope   = 1024;
+    // How far ahead the worker tries to stay, and the ring's physical size.
+    // ~43ms of lookahead is enough slack to absorb an occasional scheduling
+    // or compute spike without adding perceptible input-to-audio latency.
+    static constexpr std::size_t kLookaheadFrames = kChunk * 4;
+    static constexpr std::size_t kRingFrames      = kChunk * 8;
 
     explicit EngineSound(sim::Engine& engine);
+    ~EngineSound() override;
 
     void setThrottle(float t) { m_throttle.store(t, std::memory_order_relaxed); }
     void setBrake(float b)    { m_brakeCmd.store(b, std::memory_order_relaxed); }
@@ -157,6 +182,15 @@ public:
     void setStarter(bool s)   { m_starterCmd.store(s, std::memory_order_relaxed); }
     void setIgnition(bool i)  { m_ignitionCmd.store(i, std::memory_order_relaxed); }
     void setVolume01(float v) { m_gain.store(v, std::memory_order_relaxed); }
+    // Slows the engine's own simulated clock relative to real time: 1 is
+    // normal, 0.2 means one simulated second takes five real ones. Because
+    // this scales the dt physics is advanced by rather than skipping frames
+    // or slowing playback, the crank genuinely turns slower and the firing
+    // rate driving the exhaust note drops with it - a real slow-motion
+    // effect, audio included, not just a slowed-down animation.
+    void setTimeScale(float s) {
+        m_timeScale.store(std::clamp(s, 0.02f, 1.0f), std::memory_order_relaxed);
+    }
     // Gear changes are queued here and applied on the audio thread, which owns
     // the simulation.
     void requestGear(int g)   { m_gearRequest.store(g, std::memory_order_relaxed); }
@@ -186,10 +220,21 @@ protected:
     void onSeek(sf::Time) override {}
 
 private:
+    void workerLoop();
+    void produceChunk();   // one kChunk's worth of physics + synthesis, into the ring
+
     sim::Engine& m_engine;
     Synth m_synth;
-    std::vector<std::int16_t> m_buffer;   // interleaved stereo
+    unsigned m_sampleRate = kFallbackSampleRate;
+    std::vector<std::int16_t> m_buffer;   // interleaved stereo, handed to the device each call
 
+    std::thread m_worker;
+    std::atomic<bool> m_stopWorker{false};
+    std::vector<std::int16_t> m_ring;     // interleaved stereo, produced by the worker
+    std::atomic<std::uint64_t> m_writeFrame{0};   // frames produced so far
+    std::atomic<std::uint64_t> m_readFrame{0};    // frames handed to the device so far
+
+    std::atomic<float> m_timeScale{1.0f};
     std::atomic<float> m_throttle{0.0f};
     std::atomic<float> m_brakeCmd{0.0f};
     std::atomic<float> m_clutchCmd{0.0f};
