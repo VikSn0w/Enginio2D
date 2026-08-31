@@ -1,0 +1,12 @@
+{
+  "format": "enginio2d-exercise",
+  "version": 1,
+  "title": "Tune for low-end torque",
+  "instructions": "Stock makes about 200 N m at 3360 rpm. Get peak torque up to at least 203 N m without letting the peak move past 3600 rpm - and without touching displacement or compression. Everything else in the head, cam and induction tabs is fair game.",
+  "startPreset": "Stock 2.0 Inline-4",
+  "lockedFields": ["bore", "stroke", "cylinders", "compression"],
+  "objectives": [
+    { "metric": "peakTorqueNm", "op": ">=", "value": 203 },
+    { "metric": "peakTorqueRpm", "op": "<=", "value": 3600 }
+  ]
+}

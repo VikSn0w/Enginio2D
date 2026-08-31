@@ -2,6 +2,7 @@
 #include "input/Gamepad.h"
 #include "sim/Dyno.h"
 #include "sim/EngineDesign.h"
+#include "sim/Exercise.h"
 #include "ui/FileBrowser.h"
 #include "ui/Widgets.h"
 
@@ -57,14 +58,34 @@ private:
                      float w, float h);
     void dynoChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float h);
     void mapChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float h);
+    // Drawn last, over everything, the same way the file browser is: an
+    // overlay rather than a row squeezed into the tab grid, since that grid
+    // is fixed-pixel throughout and has no room to grow. Title, objectives,
+    // CHECK and EXPORT REPORT live here; a small always-visible badge next to
+    // the ASSIGNMENTS button opens/closes it.
+    void assignmentPanel(Ui& ui, const sim::EngineDesign& d, const sim::DesignSummary& sum,
+                         sim::Dyno& dyno);
 
     int   m_tab = 0;
     float m_scroll[12]{};
     float m_contentH[12]{};
     float m_padSaveFlash = 0.0f;
     FileBrowser m_files;
+    // Which of PRESETS / DESIGNS / ASSIGNMENTS the file browser was last
+    // opened for, since FileBrowser itself is generic and its Result only
+    // says what path was picked, not what the picker was for.
+    bool m_filesForExercise = false;
     std::string m_status;
     float m_statusTimer = 0.0f;
+
+    // ---- Assignments (graded exercises) --------------------------------
+    bool m_hasExercise = false;
+    bool m_showAssignmentPanel = false;
+    sim::Exercise m_exercise;
+    sim::EngineDesign m_exerciseStart;   // snapshot at load, for locked-field diff
+    sim::ExerciseResult m_exerciseResult;
+    bool m_exerciseChecked = false;      // has CHECK been pressed since load
+    bool m_exerciseChecking = false;     // waiting on a dyno sweep
 };
 
 } // namespace ui

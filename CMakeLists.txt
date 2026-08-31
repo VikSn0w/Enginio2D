@@ -33,6 +33,8 @@ add_executable(Enginio2D
         src/input/Gamepad.cpp
         src/sim/Engine.cpp
         src/sim/EngineDesign.cpp
+        src/sim/JsonScan.cpp
+        src/sim/Exercise.cpp
         src/sim/Drivetrain.cpp
         src/sim/Dyno.cpp
         src/audio/EngineSound.cpp
@@ -50,6 +52,7 @@ add_executable(enginio_validate
         tools/validate.cpp
         src/sim/Engine.cpp
         src/sim/EngineDesign.cpp
+        src/sim/JsonScan.cpp
         src/sim/Drivetrain.cpp
         src/ui/Strings.cpp
 )

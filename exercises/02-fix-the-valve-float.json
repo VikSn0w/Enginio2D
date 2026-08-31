@@ -1,0 +1,11 @@
+{
+  "format": "enginio2d-exercise",
+  "version": 1,
+  "title": "Fix the valve float",
+  "instructions": "This cruiser's valves stop following the cam at 5300 rpm - below its own 5800 rpm redline, which means the engine can never actually reach the number on its own tachometer. Get valve float rpm to 5800 or above without changing the bore, stroke, cylinder count or valvetrain type (it stays a pushrod twin).",
+  "startPreset": "45 degree V-twin cruiser",
+  "lockedFields": ["bore", "stroke", "cylinders", "valvetrain", "compression"],
+  "objectives": [
+    { "metric": "valveFloatRpm", "op": ">=", "value": 5800 }
+  ]
+}

@@ -153,6 +153,11 @@ enum class Str {
     // ---- Theme enum names -------------------------------------------------
     ThemeGraphite, ThemeMidnight, ThemeSlate, ThemeBlueprint,
 
+    // ---- Assignments (graded exercises) ----------------------------------
+    Assignments, Check, Checking, ExportReport, ReportExported,
+    ReportExportFailed, Objectives, ObjectivesMet, LockedFieldChanged,
+    Pass, Fail, Target, Actual,
+
     Count
 };
 

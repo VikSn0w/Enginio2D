@@ -208,6 +208,12 @@ DesignSummary    summarise(const EngineDesign& d);
 // of valves asked for.
 double maxValveFraction(int intakeValves, int exhaustValves);
 
+// Read any scalar design field by its save/load JSON name (e.g. "bore",
+// "compression", "redline"). Returns false for a name that isn't one of
+// EngineDesign's fields. Used by exercise grading, where a metric or a
+// locked field is named in a data file rather than known at compile time.
+bool designFieldValue(const EngineDesign& d, const std::string& name, double& out);
+
 // Presets, read from presets/*.json at first use and falling back to a table
 // compiled in when that directory is missing. Index 0 is the design the
 // program starts with, which is why the files are numbered.

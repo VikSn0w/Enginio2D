@@ -7,3 +7,6 @@ cmake-build-*/
 # device, not part of the project.
 controls.json
 settings.json
+
+# Exported grading reports are per-run output, not project content.
+reports/

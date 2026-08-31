@@ -6,7 +6,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cctype>
+#include <ctime>
 #include <filesystem>
+#include <fstream>
 
 namespace ui {
 namespace {
@@ -43,6 +45,19 @@ std::string sanitise(const std::string& s) {
     }
     if (out.empty()) out = "engine";
     return out;
+}
+
+std::string timestamp() {
+    const std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char buf[32];
+    std::strftime(buf, sizeof(buf), "%Y%m%d-%H%M%S", &tm);
+    return buf;
 }
 
 } // namespace
@@ -98,8 +113,12 @@ EditorResult Editor::draw(Ui& ui, sim::EngineDesign& d, sim::Dyno& dyno,
         status(tr(Str::DynoSweepStarted));
     }
     if (ui.button(tr(Str::Files), 1050.0f, 22.0f, 74.0f, 28.0f, m_files.visible())) {
-        if (m_files.visible()) m_files.close();
-        else m_files.open("designs", sanitise(d.name) + ".json");
+        if (m_files.visible()) {
+            m_files.close();
+        } else {
+            m_filesForExercise = false;
+            m_files.open("designs", sanitise(d.name) + ".json");
+        }
     }
     if (ui.button(tr(Str::Apply), 1132.0f, 22.0f, 96.0f, 28.0f, dirty)) r.apply = true;
     if (ui.button(tr(Str::Revert), 1236.0f, 22.0f, 86.0f, 28.0f)) r.revert = true;
@@ -112,12 +131,29 @@ EditorResult Editor::draw(Ui& ui, sim::EngineDesign& d, sim::Dyno& dyno,
     // which engine this is.
     ui.text(tr(Str::Engine), 38.0f, 66.0f, 12, pal.dim);
     ui.text(d.name, 38.0f, 82.0f, 20, pal.text);
-    if (ui.button(tr(Str::Presets), 600.0f, 70.0f, 100.0f, 26.0f))
+    if (ui.button(tr(Str::Presets), 600.0f, 70.0f, 100.0f, 26.0f)) {
+        m_filesForExercise = false;
         m_files.open("presets", sanitise(d.name) + ".json");
-    if (ui.button(tr(Str::Designs), 708.0f, 70.0f, 100.0f, 26.0f))
+    }
+    if (ui.button(tr(Str::Designs), 708.0f, 70.0f, 100.0f, 26.0f)) {
+        m_filesForExercise = false;
         m_files.open("designs", sanitise(d.name) + ".json");
+    }
+    if (ui.button(tr(Str::Assignments), 816.0f, 70.0f, 108.0f, 26.0f)) {
+        m_filesForExercise = true;
+        m_files.open("exercises", "");
+    }
+    if (m_hasExercise) {
+        // A loaded exercise stays reachable without reopening the file
+        // browser: this reopens the same overlay assignmentPanel() draws.
+        const sf::Color badgeTint = !m_exerciseChecked ? sf::Color::Transparent
+                                    : m_exerciseResult.allPassed ? pal.good : pal.alert;
+        if (ui.button(m_exercise.title, 930.0f, 70.0f, 220.0f, 26.0f,
+                      m_showAssignmentPanel, badgeTint))
+            m_showAssignmentPanel = !m_showAssignmentPanel;
+    }
     ui.text(sim::presetsAreFiles() ? tr(Str::PresetsAreFiles) : tr(Str::PresetsCompiledIn),
-            818.0f, 76.0f, 12, pal.dim);
+            m_hasExercise ? 1160.0f : 934.0f, 76.0f, 12, pal.dim);
 
     // ---- Tab rail ----------------------------------------------------------
     float ty = kBodyY;
@@ -145,6 +181,9 @@ EditorResult Editor::draw(Ui& ui, sim::EngineDesign& d, sim::Dyno& dyno,
             pal.bg, pal.line, 1.0f);
     sidebar(ui, d, sum, dyno);
 
+    // ---- Assignment panel ---------------------------------------------------
+    assignmentPanel(ui, d, sum, dyno);
+
     // ---- File browser ------------------------------------------------------
     // Drawn last so it sits over everything, which is what makes it modal
     // enough: the controls beneath it are still there but nobody can reach past
@@ -152,7 +191,26 @@ EditorResult Editor::draw(Ui& ui, sim::EngineDesign& d, sim::Dyno& dyno,
     if (m_files.visible()) {
         const FileBrowser::Result fr = m_files.draw(ui, 360.0f, 120.0f, 700.0f, 520.0f);
         if (fr.action == FileBrowser::Action::Open) {
-            if (sim::loadDesign(d, fr.path)) {
+            if (m_filesForExercise) {
+                sim::Exercise ex;
+                if (sim::loadExercise(ex, fr.path)) {
+                    // The exercise names its starting preset rather than
+                    // embedding a full design, so the same preset can be
+                    // reused across exercises without duplicating it.
+                    for (int i = 0; i < sim::presetCount(); ++i) {
+                        if (ex.startPreset == sim::presetName(i)) { d = sim::preset(i); break; }
+                    }
+                    m_exercise = ex;
+                    m_exerciseStart = d;
+                    m_hasExercise = true;
+                    m_exerciseChecked = false;
+                    r.changed = true;
+                    r.apply = true;
+                    status(tr(Str::Opened) + fr.path);
+                } else {
+                    status(tr(Str::CouldNotRead) + fr.path);
+                }
+            } else if (sim::loadDesign(d, fr.path)) {
                 r.changed = true;
                 r.apply = true;
                 status(tr(Str::Opened) + fr.path);
@@ -866,6 +924,100 @@ void Editor::dynoChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float
 
     ui.text("N m", x + 6.0f, y + 2.0f, 10, pal.accent);
     ui.right("kW", x + w - 6.0f, y + 2.0f, 10, pal.intake);
+}
+
+// ---------------------------------------------------------------------------
+// Graded exercises. Drawn last, over everything, the same way the file
+// browser is - an overlay rather than a row squeezed into the tab grid,
+// which is fixed-pixel throughout and has no slack to grow a new section in.
+void Editor::assignmentPanel(Ui& ui, const sim::EngineDesign& d, const sim::DesignSummary& sum,
+                             sim::Dyno& dyno) {
+    if (!m_showAssignmentPanel || !m_hasExercise) return;
+    const Palette& pal = ui.pal();
+    const float x = 360.0f, y = 100.0f, w = 700.0f, h = 560.0f;
+
+    ui.rect(x - 6.0f, y - 6.0f, w + 12.0f, h + 12.0f, sf::Color(0, 0, 0, 150));
+    ui.rect(x, y, w, h, pal.panel, pal.line, 1.0f);
+    ui.text(m_exercise.title, x + 14.0f, y + 12.0f, 16, pal.text);
+    if (ui.button(tr(Str::Close), x + w - 78.0f, y + 10.0f, 64.0f, 24.0f)) {
+        m_showAssignmentPanel = false;
+        return;
+    }
+
+    // A CHECK press starts a sweep on the worker thread the dyno already
+    // runs on (the same call DYNO PULL makes); this just watches for it to
+    // land, the same way the sidebar's chart does for a manual sweep.
+    if (m_exerciseChecking && !dyno.running() && dyno.hasResult()) {
+        m_exerciseResult = evaluateExercise(m_exercise, d, m_exerciseStart, sum, dyno);
+        m_exerciseChecked = true;
+        m_exerciseChecking = false;
+    }
+
+    ui.column(x + 14.0f, y + 44.0f, w - 28.0f);
+    ui.note(m_exercise.instructions);
+    ui.skip(10.0f);
+
+    ui.heading(tr(Str::Objectives));
+    if (m_exerciseChecked) {
+        for (const sim::ObjectiveResult& res : m_exerciseResult.objectives) {
+            const std::string label = res.metric + " " + res.op + " " + fmt("%.1f", res.target);
+            ui.readout(label,
+                      fmt("%.1f", res.actual) + "  " +
+                          (res.met ? tr(Str::Pass) : tr(Str::Fail)),
+                      res.met ? pal.good : pal.alert);
+        }
+        if (!m_exerciseResult.allLocksOk) {
+            for (const std::string& field : m_exerciseResult.violatedLocks)
+                ui.note(std::string(tr(Str::LockedFieldChanged)) + field);
+        }
+    } else {
+        ui.note(tr(Str::Checking));
+    }
+
+    // ---- Actions -------------------------------------------------------
+    const float by = y + h - 40.0f;
+    if (ui.button(m_exerciseChecking ? tr(Str::Checking) : tr(Str::Check),
+                 x + 14.0f, by, 150.0f, 28.0f, m_exerciseChecking) &&
+        !m_exerciseChecking) {
+        dyno.start(paramsFromDesign(d));
+        m_exerciseChecking = true;
+        m_exerciseChecked = false;
+    }
+    if (m_exerciseChecked) {
+        int met = 0;
+        for (const sim::ObjectiveResult& res : m_exerciseResult.objectives)
+            if (res.met) ++met;
+        char counter[32];
+        std::snprintf(counter, sizeof(counter), tr(Str::ObjectivesMet), met,
+                     static_cast<int>(m_exerciseResult.objectives.size()));
+        ui.text(counter, x + 174.0f, by + 7.0f, 13,
+                m_exerciseResult.allPassed ? pal.good : pal.text);
+
+        if (ui.button(tr(Str::ExportReport), x + w - 174.0f, by, 160.0f, 28.0f)) {
+            std::error_code ec;
+            std::filesystem::create_directories("reports", ec);
+            const std::string base = "reports/" + sanitise(m_exercise.title) + "-" + timestamp();
+            std::ofstream out(base + ".txt");
+            if (out) {
+                out << m_exercise.title << "\n" << m_exercise.instructions << "\n\n";
+                for (const sim::ObjectiveResult& res : m_exerciseResult.objectives) {
+                    out << res.metric << " " << res.op << " " << res.target
+                        << "  actual=" << res.actual << "  "
+                        << (res.met ? "PASS" : "FAIL") << "\n";
+                }
+                out << "\nLocked fields: "
+                    << (m_exerciseResult.allLocksOk ? "unchanged" : "CHANGED") << "\n";
+                for (const std::string& field : m_exerciseResult.violatedLocks)
+                    out << "  changed: " << field << "\n";
+                out << "\nOverall: " << (m_exerciseResult.allPassed ? "PASS" : "FAIL") << "\n";
+                out.close();
+                sim::saveDesignJson(d, base + ".design.json");
+                status(tr(Str::ReportExported) + base + ".txt");
+            } else {
+                status(tr(Str::ReportExportFailed));
+            }
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

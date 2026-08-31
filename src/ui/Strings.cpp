@@ -414,6 +414,21 @@ const char* const kEn[] = {
     "Straight through", "Chambered", "Absorption", "Quiet OEM",  // Muf*
     // ---- Theme enum names -------------------------------------------------
     "Graphite", "Midnight", "Slate", "Blueprint",  // Theme*
+
+    // ---- Assignments (graded exercises) ----------------------------------
+    "ASSIGNMENTS",                             // Assignments
+    "CHECK",                                   // Check
+    "checking...",                             // Checking
+    "EXPORT REPORT",                           // ExportReport
+    "Report saved to ",                        // ReportExported
+    "Could not write report",                  // ReportExportFailed
+    "OBJECTIVES",                              // Objectives
+    "%d/%d met",                               // ObjectivesMet
+    "Changed a locked field: ",                // LockedFieldChanged
+    "PASS",                                    // Pass
+    "FAIL",                                    // Fail
+    "target",                                  // Target
+    "actual",                                  // Actual
 };
 
 const char* const kIt[] = {
@@ -821,6 +836,21 @@ const char* const kIt[] = {
     "Diretta", "A camere", "Ad assorbimento", "Silenziata di serie",  // Muf*
     // ---- Theme enum names -------------------------------------------------
     "Grafite", "Notte", "Ardesia", "Cianografia",  // Theme*
+
+    // ---- Assignments (graded exercises) ----------------------------------
+    "ESERCITAZIONI",                           // Assignments
+    "VERIFICA",                                // Check
+    "verifica in corso...",                    // Checking
+    "ESPORTA REPORT",                          // ExportReport
+    "Report salvato in ",                      // ReportExported
+    "Impossibile scrivere il report",          // ReportExportFailed
+    "OBIETTIVI",                               // Objectives
+    "%d/%d raggiunti",                         // ObjectivesMet
+    "Campo bloccato modificato: ",             // LockedFieldChanged
+    "SUPERATO",                                // Pass
+    "NON SUPERATO",                            // Fail
+    "obiettivo",                               // Target
+    "attuale",                                 // Actual
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),
