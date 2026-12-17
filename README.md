@@ -69,6 +69,13 @@ which is the correct answer. Drop it at 6000 rpm and the tyres go instead.
 The gearbox will not accept a gear until the pedal is far enough down to free
 the gearset — the **GRIND** lamp says that is what just happened.
 
+Or shift **without the clutch**, the way a racer or a motorcyclist does. The
+lever can be preloaded at any time; the gear comes out the moment the torque
+through it passes zero (lift off, or hit the limiter), and the new one drops in
+once the engine is within about 250 rpm of the speed it will ask for. Upshifts
+look after themselves as the revs fall; a downshift needs a blip of throttle to
+bring them up. Miss, and it grinds - audibly - and leaves you in neutral.
+
 ### Controllers
 
 Pads, wheels and pedal boxes are read through SFML's joystick interface and
@@ -574,9 +581,8 @@ it is the clearest statement of what the change actually did.
   length: there is no cornering, no individual wheels, and no differential.
 - Weight transfer uses a single CG-height-over-wheelbase number and never lifts
   a wheel, so it cannot wheelie or nose-dive.
-- A refused gear change is silent apart from the lamp; there is no synchro
-  model, no throttle blip, and no way to shift without the clutch even when the
-  speeds do happen to match.
+- Synchros are not modelled as such: with the clutch down any forward gear
+  goes in. Reverse, having none, needs the car stopped.
 - Only cylinder 1 is drawn in section; the others appear in the top view.
 - Applying an edit re-seeds the gas states at ambient, so the engine stumbles
   for a cycle or two before it settles.

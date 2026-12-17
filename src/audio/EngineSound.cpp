@@ -135,6 +135,8 @@ void Synth::init(const sim::EngineParams& p, float sampleRate) {
     m_whirrFilter.set(1800.0f, 0.8f, sampleRate);
     m_thumpFilter.set(thump, 1.1f, sampleRate);
     m_knockFilter.set(5600.0f, 3.0f, sampleRate);
+    m_grindFilter.set(2900.0f, 5.0f, sampleRate);
+    m_sampleRate = sampleRate;
     m_intakeVoice.set(900.0f, 0.9f, sampleRate);
 
     m_muffler1 = m_muffler2 = m_radPrev = 0.0f;
@@ -227,6 +229,16 @@ void Synth::step(const sim::Engine& engine, float gain, float& left, float& righ
     const float thump  = m_thumpFilter.band(m_combustionBurst.tick(n));
     const float det    = m_knockFilter.band(m_knockBurst.tick(n));
     const float whirr  = m_whirrFilter.band(n) * 0.012f * speedFactor;
+    // A refused change: dog teeth skating over each other, a bright metallic
+    // rasp chopped at the rate the teeth pass, which follows the shaft speed.
+    float grind = 0.0f;
+    if (const float g = static_cast<float>(engine.drivetrain().grind()); g > 0.0f) {
+        const float toothHz = std::max(rpm, 600.0f) / 60.0f * 7.0f;
+        m_grindPhase += toothHz / m_sampleRate;
+        if (m_grindPhase >= 1.0f) m_grindPhase -= 1.0f;
+        const float chop = m_grindPhase < 0.35f ? 1.0f : 0.25f;
+        grind = m_grindFilter.band(n) * chop * g * g;
+    }
 
     // ---- Level --------------------------------------------------------------
     // Collector pulses really are ~50x stronger at full load than at idle. Left
@@ -252,7 +264,7 @@ void Synth::step(const sim::Engine& engine, float gain, float& left, float& righ
     body = saturate(dc);
 
     const float mono = body + valves * 0.10f + thump * 0.17f + det * 0.22f +
-                       whirr * 0.35f + intake * 0.10f;
+                       whirr * 0.35f + intake * 0.10f + grind * 0.55f;
 
     // ---- Stereo -------------------------------------------------------------
     // The tailpipe is behind and to one side, the intake ahead of the other
@@ -350,8 +362,13 @@ void EngineSound::produceChunk() {
     const int gearReq = m_gearRequest.exchange(kNoGearRequest, std::memory_order_relaxed);
     if (gearReq != kNoGearRequest) m_engine.drivetrain().setGear(gearReq);
     const int shift = m_shiftDelta.exchange(0, std::memory_order_relaxed);
-    if (shift != 0)
-        m_engine.drivetrain().setGear(m_engine.drivetrain().gear() + shift);
+    if (shift != 0) {
+        // From the gear a clutchless change is waiting for, if there is one:
+        // otherwise a second tap during the wait would count up from neutral.
+        const sim::Drivetrain& dt0 = m_engine.drivetrain();
+        const int from = dt0.pendingGear() != 0 ? dt0.pendingGear() : dt0.gear();
+        m_engine.drivetrain().setGear(from + shift);
+    }
 
     const float gain = m_gain.load(std::memory_order_relaxed);
     std::size_t head = m_scopeHead.load(std::memory_order_relaxed);

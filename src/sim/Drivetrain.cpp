@@ -16,6 +16,15 @@ constexpr double kSlipWidth = 1.2;
 // vehicle model floors the denominator somewhere. This one keeps the tyre
 // stiffness bounded without changing anything above walking pace.
 constexpr double kSlipFloor = 1.5;
+// How close the engine has to be to the speed the new gear asks of it for a
+// change to go in without the clutch (~250 rpm), and how long the lever is
+// held against a gear waiting for that.
+constexpr double kMatchOmega  = 26.0;
+constexpr double kPendingTime = 1.5;
+// Torque through the dogs, as a share of what the clutch can carry, below
+// which they let go; and how long a preloaded lever waits for that.
+constexpr double kUnloadFrac  = 0.08;
+constexpr double kPreloadTime = 0.4;
 } // namespace
 
 void Drivetrain::setParams(const DrivetrainParams& p) {
@@ -33,16 +42,11 @@ void Drivetrain::setParams(const DrivetrainParams& p) {
 
 bool Drivetrain::setGear(int g) {
     g = std::clamp(g, m_p.reverseRatio > 0.0 ? -1 : 0, gearCount());
+    // A relative shift made while a clutchless change is still waiting counts
+    // from the gear that was asked for, not from neutral.
+    m_pendingTimer = 0.0;
     if (g == m_gear) return true;
     m_reverseRefused = false;
-    // Neutral is always available - that is what the lever falls into. Putting
-    // it *into* a gear means getting the gearset to stop, and that is the
-    // clutch's job. Without it the lever meets a shaft still turning at engine
-    // speed, and the noise it makes is the point.
-    if (g != 0 && m_pedal < m_p.shiftClutch) {
-        m_grind = 1.0;
-        return false;
-    }
     // Reverse has no synchro: with the car still rolling either way, or with
     // the wheels still turning, the idler meets teeth moving the wrong way.
     // Going *out* of reverse, into a forward gear, has the same problem.
@@ -53,6 +57,41 @@ bool Drivetrain::setGear(int g) {
         m_reverseRefused = true;
         return false;
     }
+    // Neutral is always available - that is what the lever falls into. Putting
+    // it *into* a gear means getting the gearset to the right speed, and that
+    // is normally the clutch's job. Without it the change can still go in, the
+    // way a racer or a motorcyclist does it every time, but only if two things
+    // hold: the dogs of the gear it is in are not carrying torque (lift off,
+    // or blip on a downshift, so they unload), and the engine is already
+    // turning at the speed the new gear will ask of it. Miss either and the
+    // lever meets a shaft at the wrong speed, and the noise it makes is the
+    // point.
+    if (g != 0 && m_pedal < m_p.shiftClutch) {
+        const bool clamped = m_clutch > 0.5 && m_gear != 0;
+        const bool loaded  = clamped &&
+                             std::abs(m_lastClutchTorque) > kUnloadFrac * m_p.clutchCapacity;
+        if (loaded) {
+            // The dogs are held together by the torque through them and the
+            // lever will not come out yet. It is preloaded instead, the way a
+            // rider holds pressure on the shifter: the moment the torque
+            // passes through zero - a lift, a blip, an ignition cut - it goes.
+            m_pendingGear  = g;
+            m_pendingTimer = kPreloadTime;
+            m_preloaded    = true;
+            return false;
+        }
+        const double target = m_wheelOmega * ratioOf(g);
+        if (std::abs(m_lastEngineOmega - target) >= kMatchOmega) {
+            // Out of the old gear into neutral, and held against the new one
+            // until the engine comes to its speed: falling on its own after an
+            // upshift, or brought up with a blip for a downshift.
+            m_gear = 0;
+            m_pendingGear = g;
+            m_pendingTimer = kPendingTime;
+            m_preloaded = false;
+            return false;
+        }
+    }
     m_gear = g;
     m_shiftTimer = m_p.shiftTime;
     return true;
@@ -62,13 +101,13 @@ void Drivetrain::setBrake(double b) { m_brake = std::clamp(b, 0.0, 1.0); }
 
 void Drivetrain::setClutchPedal(double p) { m_pedal = std::clamp(p, 0.0, 1.0); }
 
-double Drivetrain::ratio() const {
+double Drivetrain::ratioOf(int gear) const {
     // Negative in reverse: the same engine rotation turns the wheels backwards,
     // and everything downstream - clutch slip, wheel torque, inertia - follows
     // from the sign without a special case.
-    if (m_gear == -1) return -std::abs(m_p.reverseRatio) * m_p.finalDrive;
-    if (m_gear <= 0 || m_gear > gearCount()) return 0.0;
-    return m_p.gearRatios[static_cast<std::size_t>(m_gear - 1)] * m_p.finalDrive;
+    if (gear == -1) return -std::abs(m_p.reverseRatio) * m_p.finalDrive;
+    if (gear <= 0 || gear > gearCount()) return 0.0;
+    return m_p.gearRatios[static_cast<std::size_t>(gear - 1)] * m_p.finalDrive;
 }
 
 double Drivetrain::clutchCapacityNow() const {
@@ -85,6 +124,28 @@ double Drivetrain::clutchCapacityNow() const {
 
 double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     if (m_shiftTimer > 0.0) m_shiftTimer -= dt;
+    m_lastEngineOmega = engineOmega;
+    if (m_pendingTimer > 0.0 && m_preloaded) {
+        m_pendingTimer -= dt;
+        if (std::abs(m_lastClutchTorque) <= kUnloadFrac * m_p.clutchCapacity) {
+            // Unloaded: out of gear, and on to waiting for the speeds.
+            m_preloaded = false;
+            m_gear = 0;
+            m_pendingTimer = kPendingTime;
+        } else if (m_pendingTimer <= 0.0) {
+            m_preloaded = false;   // never unloaded; the lever springs back
+        }
+    } else if (m_pendingTimer > 0.0) {
+        m_pendingTimer -= dt;
+        if (std::abs(engineOmega - m_wheelOmega * ratioOf(m_pendingGear)) < kMatchOmega) {
+            m_gear = m_pendingGear;
+            m_shiftTimer = m_p.shiftTime * 0.5;   // dogs, no synchro to wait for
+            m_pendingTimer = 0.0;
+        } else if (m_pendingTimer <= 0.0) {
+            // Never met: the lever stays in neutral, and the teeth said so.
+            m_grind = 1.0;
+        }
+    }
     m_grind = std::max(0.0, m_grind - dt * 1.6);
 
     const double r  = ratio();
@@ -107,6 +168,7 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
 
     double torqueOnCrank = 0.0;
     double clutchTorque  = 0.0;
+    m_lastClutchTorque = 0.0;
     m_wheelTorque = 0.0;
     m_slip = 0.0;
     if (engaged && m_clutch > 1.0e-4) {
@@ -125,6 +187,7 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
         clutchTorque = std::clamp(clutchTorque, -cap, cap);
 
         torqueOnCrank = -clutchTorque;
+        m_lastClutchTorque = clutchTorque;
         // Gear losses always oppose the direction the power is flowing: they
         // take from the wheels when the engine drives, and add to the engine
         // braking when the wheels drive.

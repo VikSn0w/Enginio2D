@@ -123,6 +123,9 @@ private:
     SVF m_whirrFilter;      // chain and accessory hiss, its own state
     SVF m_thumpFilter;      // combustion body
     SVF m_knockFilter;      // detonation, much brighter and metallic
+    SVF m_grindFilter;      // gear teeth meeting at the wrong speed
+    float m_grindPhase = 0.0f;
+    float m_sampleRate = 44100.0f;
     SVF m_intakeVoice;
     Burst m_valveBurst;
     Burst m_combustionBurst;

@@ -97,11 +97,15 @@ public:
     // Set when the refusal was reverse asked for on the move.
     bool   reverseRefused() const { return m_reverseRefused && m_grind > 0.0; }
     bool   shifting() const    { return m_shiftTimer > 0.0; }
+    // The gear a clutchless change is waiting to drop into, 0 if none.
+    int    pendingGear() const { return m_pendingTimer > 0.0 ? m_pendingGear : 0; }
+    bool   preloaded() const   { return m_pendingTimer > 0.0 && m_preloaded; }
     // Crank speed the gearing implies for the current driven-wheel speed.
     double inputOmega() const  { return m_inputOmega; }
 
 private:
-    double ratio() const;
+    double ratio() const { return ratioOf(m_gear); }
+    double ratioOf(int gear) const;
     double clutchCapacityNow() const;
 
     DrivetrainParams m_p;
@@ -120,6 +124,16 @@ private:
     double m_shiftTimer = 0.0;
     double m_grind      = 0.0;
     bool   m_reverseRefused = false;
+    // From the last step, for deciding whether a change can go in without
+    // the clutch: the dogs have to be unloaded and the shafts at one speed.
+    double m_lastEngineOmega  = 0.0;
+    double m_lastClutchTorque = 0.0;
+    // A clutchless change waiting in neutral for the speeds to meet.
+    int    m_pendingGear  = 0;
+    double m_pendingTimer = 0.0;
+    // Before that: the lever preloaded against a gear whose dogs are still
+    // carrying torque, waiting for the moment they unload.
+    bool   m_preloaded    = false;
 };
 
 } // namespace sim
