@@ -105,7 +105,7 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Head & valves** — OHV, SOHC, DOHC, desmodromic or pneumatic; one to three
   intake and exhaust valves; valve material; head diameters and lift ratio;
   cam duration and centreline for each; profile aggressiveness; port work; and
-  a cam phaser. It reports LSA, overlap, IVO/IVC/EVO/EVC and the speed at which
+  a cam phaser, with where it locks at idle. It reports LSA, overlap, IVO/IVC/EVO/EVC and the speed at which
   the valves stop following the cam.
 - **Fuel & spark** — twelve fuels, spark maps, burn duration, ignition delay,
   lambda at light and full load, knock control, redline and idle speed.
@@ -231,7 +231,11 @@ primaries on the Enzo and MT-10 to move their torque peaks up to where the real
 engines have them, and the same combustion efficiency as the other presets
 (the Ducatis and the Fiat had been set lower). The F40's clutch was rated below
 its own engine's torque and slipped in gear at full boost; it now holds.
-The Enzo is modelled without its cam phaser: see Known gaps.
+The Enzo's phaser locks **retarded** at idle. Locked advanced, which is what
+every phaser did before the lock was a setting (and what older designs still
+get), an intake phaser idles at maximum overlap and follows every swing of the
+idle speed; on the Enzo's long cams that made it hunt between 500 and 1700
+rpm. Locked retarded it holds 1100-1400.
 The Ducati is the one preset built against a workshop manual rather than from
 general knowledge, and it is the one worth checking. The manual gives 55 kW
 (73.7 CV) at 7000 rpm; the preset makes 52 kW and peaks at 7100. Torque comes
@@ -549,14 +553,6 @@ it is the clearest statement of what the change actually did.
   but they do not carry the higher harmonics, the entropy waves, or the
   reflection off a second area change. The wave amplitude carries a calibration
   factor for the same reason.
-- **The cam phaser is fully advanced at idle.** Below `vvtLowRpm` it applies
-  all of its authority, which on an intake phaser is also the most overlap, and
-  it follows engine speed there, so it moves with every swing of the idle. A
-  real phaser sits parked on its lock pin at idle. On a long race cam that
-  makes the idle hunt badly (the Enzo swung between 500 and 1700 rpm with it,
-  1100-1400 without, so its preset leaves the phaser off). Parking it at idle
-  fixes the Enzo but slightly widens the idle band of the three road presets
-  that use a phaser, so it has not been changed yet.
 - The gas dynamics run one exhaust collector regardless of layout; the split
   into per-bank collectors exists only in the sound synthesis.
 - No blowby and no crevice volumes; Woschni carries a calibration multiplier to

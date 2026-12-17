@@ -142,6 +142,7 @@ struct EngineParams {
     double vvtRange   = 0.0;        // deg of authority, 0 disables
     double vvtLowRpm  = 2200.0;
     double vvtHighRpm = 6200.0;
+    double vvtPark    = 1.0;        // share of the authority applied at idle
 
     // Combustion. Spark advance and fuelling follow small maps rather than
     // being fixed, the way an ECU would run them.

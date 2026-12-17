@@ -105,6 +105,7 @@ const char* const kEn[] = {
     "EXHAUST CENTRELINE",                     // ExhaustCentreline
     "VARIABLE CAM TIMING",                    // VariableCamTiming
     "PHASER RANGE",                           // PhaserRange
+    "PHASER LOCK AT IDLE",                    // PhaserLock
     "VALVE HEADS",                            // ValveHeads
     "MAX LIFT",                               // MaxLift
     "LOBE SEPARATION",                        // LobeSeparation
@@ -412,6 +413,8 @@ const char* const kEn[] = {
     "Per-bank collectors", "Open individual pipes",  // Hdr*
     // ---- Muffler enum names ------------------------------------------------
     "Straight through", "Chambered", "Absorption", "Quiet OEM",  // Muf*
+    // ---- Phaser lock position names -----------------------------------------
+    "Advanced", "Mid", "Retarded",  // Lock*
     // ---- Theme enum names -------------------------------------------------
     "Graphite", "Midnight", "Slate", "Blueprint",  // Theme*
 
@@ -527,6 +530,7 @@ const char* const kIt[] = {
     "CENTRO SCARICO",                         // ExhaustCentreline
     "FASATURA VARIABILE",                     // VariableCamTiming
     "ESCURSIONE FASATORE",                    // PhaserRange
+    "BLOCCO FASATORE AL MINIMO",              // PhaserLock
     "TESTE VALVOLE",                          // ValveHeads
     "ALZATA MASSIMA",                         // MaxLift
     "INTERASSE CAMME",                        // LobeSeparation
@@ -834,6 +838,8 @@ const char* const kIt[] = {
     "Collettori per bancata", "Tubi individuali aperti",  // Hdr*
     // ---- Muffler enum names ------------------------------------------------
     "Diretta", "A camere", "Ad assorbimento", "Silenziata di serie",  // Muf*
+    // ---- Phaser lock position names -----------------------------------------
+    "Anticipato", "Intermedio", "Ritardato",  // Lock*
     // ---- Theme enum names -------------------------------------------------
     "Grafite", "Notte", "Ardesia", "Cianografia",  // Theme*
 

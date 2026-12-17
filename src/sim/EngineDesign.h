@@ -46,6 +46,7 @@ const char* const* fuelSystemNames();
 const char* const* chargerNames();
 const char* const* headerNames();
 const char* const* mufflerNames();
+const char* const* phaserLockNames();
 const char* const* themeNames();
 
 struct EngineDesign {
@@ -81,6 +82,10 @@ struct EngineDesign {
     int    portWork        = static_cast<int>(PortWork::AsCast);
     bool   vvt             = false;
     double vvtRange        = 25.0;   // deg of phaser authority
+    // Where the phaser parks at idle, on its lock pin: 0 fully advanced (the
+    // original behaviour, and still the default so older designs idle as
+    // they did), 1 mid-lock, 2 fully retarded - least overlap.
+    int    vvtLock         = 0;
 
     // ---- Fuel and combustion ----------------------------------------------
     int    fuel          = static_cast<int>(FuelKind::Petrol95);

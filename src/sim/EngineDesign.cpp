@@ -287,6 +287,12 @@ const char* const* headerNames() {
     a[4] = ui::tr(ui::Str::HdrOpen);
     return a;
 }
+const char* const* phaserLockNames() {
+    static const char* a[3];
+    a[0] = ui::tr(ui::Str::LockAdvanced); a[1] = ui::tr(ui::Str::LockMid);
+    a[2] = ui::tr(ui::Str::LockRetarded);
+    return a;
+}
 const char* const* mufflerNames() {
     static const char* a[4];
     a[0] = ui::tr(ui::Str::MufStraight);  a[1] = ui::tr(ui::Str::MufChambered);
@@ -348,6 +354,7 @@ void clampDesign(EngineDesign& d) {
     d.intakeCentre      = std::clamp(d.intakeCentre, 80.0, 135.0);
     d.exhaustCentre     = std::clamp(d.exhaustCentre, 80.0, 135.0);
     d.vvtRange          = std::clamp(d.vvtRange, 0.0, 45.0);
+    d.vvtLock           = std::clamp(d.vvtLock, 0, 2);
 
     d.fuel = idx(d.fuel, static_cast<int>(FuelKind::Count));
     const bool diesel = kFuelSpec[d.fuel].compressionIgnition;
@@ -475,6 +482,8 @@ EngineParams paramsFromDesign(const EngineDesign& din) {
     p.valveFloatRpm  = floatRpmFor(d, iDia);
     p.valvetrainDrag = kVtDrag[idx(d.valvetrain, 5)];
     p.vvtRange   = d.vvt ? d.vvtRange : 0.0;
+    static const double kLockPark[] = {1.0, 0.5, 0.0};
+    p.vvtPark    = kLockPark[std::clamp(d.vvtLock, 0, 2)];
     p.vvtLowRpm  = std::max(800.0, d.redline * 0.29);
     p.vvtHighRpm = std::max(p.vvtLowRpm + 500.0, d.redline * 0.82);
 
@@ -1148,7 +1157,7 @@ namespace {
     X(valvetrain) X(intakeValves) X(exhaustValves) X(valveMaterial)            \
     X(intakeValveFrac) X(exhaustValveFrac) X(liftRatio)                        \
     X(intakeDuration) X(intakeCentre) X(exhaustDuration) X(exhaustCentre)      \
-    X(camProfile) X(portWork) X(vvt) X(vvtRange)                               \
+    X(camProfile) X(portWork) X(vvt) X(vvtRange) X(vvtLock)                             \
     X(fuel) X(lambdaCruise) X(lambdaPower) X(sparkIdle) X(sparkPeak)           \
     X(sparkPartLoad) X(burnDuration) X(ignitionDelay) X(knockControl)          \
     X(combustionEff) X(redline) X(idleRpm)                                     \

@@ -43,7 +43,7 @@ enum class Str {
     Valvetrain, Type, ValveMaterial, IntakeValves, ExhaustValves,
     IntakeValveSize, ExhaustValveSize, LiftRatio, NoteMoreValves, PortWork,
     Camshaft, Profile, IntakeDuration, IntakeCentreline, ExhaustDuration,
-    ExhaustCentreline, VariableCamTiming, PhaserRange, ValveHeads, MaxLift,
+    ExhaustCentreline, VariableCamTiming, PhaserRange, PhaserLock, ValveHeads, MaxLift,
     LobeSeparation, Overlap, IvoIvc, EvoEvc, ValveFloat,
     NoteValvesStopFollowing,
 
@@ -150,6 +150,8 @@ enum class Str {
     HdrLog, HdrFourIntoOne, HdrTriY, HdrPerBank, HdrOpen,
     // ---- Muffler enum names ------------------------------------------------
     MufStraight, MufChambered, MufAbsorption, MufQuiet,
+    // ---- Phaser lock position names -----------------------------------------
+    LockAdvanced, LockMid, LockRetarded,
     // ---- Theme enum names -------------------------------------------------
     ThemeGraphite, ThemeMidnight, ThemeSlate, ThemeBlueprint,
 

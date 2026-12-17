@@ -334,7 +334,10 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
         touch(ui.slider(tr(Str::ExhaustCentreline), d.exhaustCentre, 80.0, 135.0,
                         "%.1f deg BTDC", 0.5));
         touch(ui.toggle(tr(Str::VariableCamTiming), d.vvt));
-        if (d.vvt) touch(ui.slider(tr(Str::PhaserRange), d.vvtRange, 0.0, 45.0, "%.0f deg", 1.0));
+        if (d.vvt) {
+            touch(ui.slider(tr(Str::PhaserRange), d.vvtRange, 0.0, 45.0, "%.0f deg", 1.0));
+            touch(ui.choice(tr(Str::PhaserLock), d.vvtLock, sim::phaserLockNames(), 3));
+        }
 
         ui.heading(tr(Str::Result));
         ui.readout(tr(Str::ValveHeads), fmt("%.1f", sum.intakeValveMm) +

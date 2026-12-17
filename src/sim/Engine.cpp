@@ -515,9 +515,17 @@ void Engine::step(double dt) {
     // returned as speed rises, where the column's own momentum does that job and
     // overlap is worth more.
     {
+        // At idle the phaser sits on its lock pin, at vvtPark of its authority,
+        // and only leaves it once the engine is clear of idle. Parked fully
+        // advanced, an intake phaser also gives the most overlap there, which on
+        // a long cam dilutes the charge enough to make the idle hunt - and one
+        // that tracks speed at idle moves with every swing and feeds it.
+        const double idleTop = m_p.idleTargetRpm * 1.25;
+        const double in = std::clamp((rpm() - idleTop) /
+                                     std::max(200.0, m_p.vvtLowRpm - idleTop), 0.0, 1.0);
         const double f = std::clamp((rpm() - m_p.vvtLowRpm) /
                                     std::max(200.0, m_p.vvtHighRpm - m_p.vvtLowRpm), 0.0, 1.0);
-        const double want = m_p.vvtRange * (1.0 - f);
+        const double want = m_p.vvtRange * (m_p.vvtPark + (1.0 - m_p.vvtPark) * in) * (1.0 - f);
         m_camAdvance += (want - m_camAdvance) * std::min(1.0, 6.0 * dt);
     }
 
