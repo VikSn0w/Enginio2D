@@ -160,6 +160,14 @@ enum class Str {
     ReportExportFailed, Objectives, ObjectivesMet, LockedFieldChanged,
     Pass, Fail, Target, Actual,
 
+    SetReference,
+    ClearReference,
+    ReferenceKept,
+    RunDynoFirst,
+    ReferenceShort,
+    RecordingLabel,
+    RecordingSaved,
+    RecordingFailed,
     Count
 };
 

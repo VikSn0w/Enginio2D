@@ -353,7 +353,7 @@ const char* const kEn[] = {
     "IGNITION ON",                            // IgnitionOn
     "IGNITION OFF",                           // IgnitionOff
     "W throttle   DOWN brake   C clutch   S starter   Q/E shift   "
-    "0-8 gear   I ignition   L slow-mo   TAB editor   ESC quit",  // ControlsHint
+    "0-8 gear   I ignition   L slow-mo   R record   TAB editor   ESC quit",  // ControlsHint
     "POWER",                                  // PhasePower
     "EXHAUST",                                // PhaseExhaust
     "INTAKE",                                 // PhaseIntake
@@ -432,6 +432,14 @@ const char* const kEn[] = {
     "FAIL",                                    // Fail
     "target",                                  // Target
     "actual",                                  // Actual
+    "SET REF",                                 // SetReference
+    "CLEAR REF",                               // ClearReference
+    "Kept as reference: ",                     // ReferenceKept
+    "Run a dyno pull first",                   // RunDynoFirst
+    "REF",                                     // ReferenceShort
+    "REC",                                     // RecordingLabel
+    "Saved ",                                  // RecordingSaved
+    "Could not save the recording",            // RecordingFailed
 };
 
 const char* const kIt[] = {
@@ -778,7 +786,7 @@ const char* const kIt[] = {
     "ACCENSIONE ON",                          // IgnitionOn
     "ACCENSIONE OFF",                         // IgnitionOff
     "W acceleratore   GIU' freno   C frizione   S motorino   Q/E marcia   "
-    "0-8 marcia diretta   I accensione   L rallentatore   TAB editor   ESC esci",  // ControlsHint
+    "0-8 marcia diretta   I accensione   L rallenta   R registra   TAB editor   ESC esci",  // ControlsHint
     "SCOPPIO",                                // PhasePower
     "SCARICO",                                // PhaseExhaust
     "ASPIRAZIONE",                            // PhaseIntake
@@ -857,6 +865,14 @@ const char* const kIt[] = {
     "NON SUPERATO",                            // Fail
     "obiettivo",                               // Target
     "attuale",                                 // Actual
+    "FISSA RIF.",                              // SetReference
+    "TOGLI RIF.",                              // ClearReference
+    "Tenuta come riferimento: ",               // ReferenceKept
+    "Prima fai una prova al banco",            // RunDynoFirst
+    "RIF",                                     // ReferenceShort
+    "REG",                                     // RecordingLabel
+    "Salvato ",                                // RecordingSaved
+    "Impossibile salvare la registrazione",    // RecordingFailed
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),

@@ -6,6 +6,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 
 namespace audio {
 namespace {
@@ -373,6 +376,21 @@ void EngineSound::produceChunk() {
 
     m_scopeHead.store(head, std::memory_order_release);
 
+    if (m_recording.load(std::memory_order_relaxed)) {
+        // Ten minutes is about a hundred megabytes at 48 kHz; past that the
+        // take simply stops growing rather than eating memory without limit.
+        const std::uint64_t cap = static_cast<std::uint64_t>(m_sampleRate) * 600;
+        std::lock_guard<std::mutex> lock(m_recMutex);
+        if (m_recFrames.load(std::memory_order_relaxed) < cap) {
+            for (std::size_t f = 0; f < kChunk; ++f) {
+                const std::size_t idx = (base + f) % ringFrames;
+                m_rec.push_back(m_ring[idx * 2 + 0]);
+                m_rec.push_back(m_ring[idx * 2 + 1]);
+            }
+            m_recFrames.fetch_add(kChunk, std::memory_order_relaxed);
+        }
+    }
+
     const int spare = 1 - m_snapIndex.load(std::memory_order_relaxed);
     m_snap[spare] = m_engine.snapshot();
     m_snapIndex.store(spare, std::memory_order_release);
@@ -417,6 +435,57 @@ bool EngineSound::onGetData(Chunk& chunk) {
 
 sim::Snapshot EngineSound::snapshot() const {
     return m_snap[m_snapIndex.load(std::memory_order_acquire)];
+}
+
+void EngineSound::startRecording() {
+    std::lock_guard<std::mutex> lock(m_recMutex);
+    m_rec.clear();
+    m_rec.reserve(static_cast<std::size_t>(m_sampleRate) * 2 * 60);
+    m_recFrames.store(0, std::memory_order_relaxed);
+    m_recording.store(true, std::memory_order_relaxed);
+}
+
+namespace {
+void put16(std::ofstream& f, std::uint16_t v) {
+    const char b[2] = {static_cast<char>(v & 0xFF), static_cast<char>(v >> 8)};
+    f.write(b, 2);
+}
+void put32(std::ofstream& f, std::uint32_t v) {
+    put16(f, static_cast<std::uint16_t>(v & 0xFFFF));
+    put16(f, static_cast<std::uint16_t>(v >> 16));
+}
+} // namespace
+
+std::string EngineSound::stopRecording(const std::string& dir, const std::string& stem) {
+    m_recording.store(false, std::memory_order_relaxed);
+    std::vector<std::int16_t> take;
+    {
+        std::lock_guard<std::mutex> lock(m_recMutex);
+        take.swap(m_rec);
+    }
+    if (take.empty()) return {};
+
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
+    const std::string path = dir + "/" + stem + "-" + stamp + ".wav";
+
+    std::ofstream f(path, std::ios::binary);
+    if (!f) return {};
+    const std::uint32_t dataBytes = static_cast<std::uint32_t>(take.size() * 2);
+    f.write("RIFF", 4); put32(f, 36 + dataBytes); f.write("WAVE", 4);
+    f.write("fmt ", 4); put32(f, 16);
+    put16(f, 1);                         // PCM
+    put16(f, 2);                         // stereo
+    put32(f, m_sampleRate);
+    put32(f, m_sampleRate * 4);          // byte rate
+    put16(f, 4);                         // block align
+    put16(f, 16);                        // bits per sample
+    f.write("data", 4); put32(f, dataBytes);
+    for (std::int16_t v : take) put16(f, static_cast<std::uint16_t>(v));
+    return f ? path : std::string();
 }
 
 } // namespace audio

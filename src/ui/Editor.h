@@ -76,6 +76,11 @@ private:
     // says what path was picked, not what the picker was for.
     bool m_filesForExercise = false;
     std::string m_status;
+    // A dyno curve held back for comparison: drawn under every later pull,
+    // with the peaks of the current one reported against it.
+    std::vector<sim::DynoPoint> m_ref;
+    std::string m_refLabel;
+    float m_refKw = 0.0f, m_refNm = 0.0f;
     float m_statusTimer = 0.0f;
 
     // ---- Assignments (graded exercises) --------------------------------

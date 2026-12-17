@@ -1,3 +1,4 @@
+#include <cctype>
 #include <SFML/Graphics.hpp>
 #include <SFML/Audio.hpp>
 
@@ -873,6 +874,9 @@ int main() {
     float brakeCmd = 0.0f;
     float clutchCmd = 0.0f;
     bool  ignition = true;
+    // What the last R press did, shown where the recording indicator was.
+    std::string recordMessage;
+    float recordMessageTimer = 0.0f;
     bool  fullscreen = false;
     bool  pendingChange = false;
     bool  forceApply = false;
@@ -938,6 +942,20 @@ int main() {
                     switch (key->code) {
                         case K::Escape: window.close(); break;
                         case K::I: ignition = !ignition; sound.setIgnition(ignition); break;
+                        case K::R:
+                            if (!sound.recording()) {
+                                sound.startRecording();
+                            } else {
+                                std::string stem;
+                                for (char ch : design.name)
+                                    stem += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '-';
+                                const std::string path = sound.stopRecording("recordings", stem);
+                                recordMessage = path.empty()
+                                    ? std::string(ui::tr(ui::Str::RecordingFailed))
+                                    : std::string(ui::tr(ui::Str::RecordingSaved)) + path;
+                                recordMessageTimer = 5.0f;
+                            }
+                            break;
                         // Relative shifts are resolved against the gear the
                         // simulation is in, not the one on screen: the gearbox
                         // may have just refused a change, and the snapshot
@@ -1103,6 +1121,19 @@ int main() {
         gui.text(ignition ? ui::tr(ui::Str::IgnitionOn) : ui::tr(ui::Str::IgnitionOff),
                  ix + 18.0f, 522.0f, 13, ignition ? palette.good : palette.alert);
         gui.text(ui::tr(ui::Str::ControlsHint), ix + 18.0f, 544.0f, 12, palette.dim);
+        if (sound.recording()) {
+            const int secs = static_cast<int>(sound.recordedSeconds());
+            // Blinks at 1 Hz, the way a recorder's lamp does.
+            const bool lit = (static_cast<int>(sound.recordedSeconds() * 2.0) % 2) == 0;
+            if (lit) gui.rect(ix + 200.0f, 526.0f, 10.0f, 10.0f, palette.alert);
+            gui.text(std::string(ui::tr(ui::Str::RecordingLabel)) +
+                         " " + std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") +
+                         std::to_string(secs % 60),
+                     ix + 216.0f, 522.0f, 13, palette.alert);
+        } else if (recordMessageTimer > 0.0f) {
+            recordMessageTimer -= dt;
+            gui.text(recordMessage, ix + 200.0f, 522.0f, 12, palette.dim);
+        }
 
         // ---- Plots ----------------------------------------------------------
         drawValveDiagram(gui, params, s.camAdvance, c1, 12.0f, 584.0f, 480.0f, 216.0f);

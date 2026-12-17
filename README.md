@@ -105,8 +105,8 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Head & valves** — OHV, SOHC, DOHC, desmodromic or pneumatic; one to three
   intake and exhaust valves; valve material; head diameters and lift ratio;
   cam duration and centreline for each; profile aggressiveness; port work; and
-  a cam phaser, with where it locks at idle. It reports LSA, overlap, IVO/IVC/EVO/EVC and the speed at which
-  the valves stop following the cam.
+  a cam phaser, with where it locks at idle. It reports LSA, overlap,
+  IVO/IVC/EVO/EVC and the speed at which the valves stop following the cam.
 - **Fuel & spark** — twelve fuels, spark maps, burn duration, ignition delay,
   lambda at light and full load, knock control, redline and idle speed.
 - **Fuel & spark** also carries the **fuelling system**: a carburettor meters on

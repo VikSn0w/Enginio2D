@@ -5,6 +5,8 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <mutex>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -211,6 +213,16 @@ public:
                m_configAck.load(std::memory_order_acquire);
     }
 
+    // Recording captures exactly what is being played - driving, gear changes,
+    // the lot - on the audio thread as it is produced. stopRecording writes it
+    // as a 16-bit stereo WAV into dir and returns the path, or "" on failure.
+    void startRecording();
+    std::string stopRecording(const std::string& dir, const std::string& stem);
+    bool recording() const { return m_recording.load(std::memory_order_relaxed); }
+    double recordedSeconds() const {
+        return static_cast<double>(m_recFrames.load(std::memory_order_relaxed)) / m_sampleRate;
+    }
+
     sim::Snapshot snapshot() const;
     float scopeAt(std::size_t i) const { return m_scope[i].load(std::memory_order_relaxed); }
     std::size_t scopeHead() const { return m_scopeHead.load(std::memory_order_relaxed); }
@@ -255,6 +267,11 @@ private:
 
     sim::Snapshot m_snap[2];
     std::atomic<int> m_snapIndex{0};
+
+    std::atomic<bool> m_recording{false};
+    std::atomic<std::uint64_t> m_recFrames{0};
+    std::mutex m_recMutex;
+    std::vector<std::int16_t> m_rec;      // interleaved stereo, guarded by m_recMutex
 
     std::array<std::atomic<float>, kScope> m_scope{};
     std::atomic<std::size_t> m_scopeHead{0};

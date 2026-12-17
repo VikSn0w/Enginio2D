@@ -10,3 +10,4 @@ settings.json
 
 # Exported grading reports are per-run output, not project content.
 reports/
+recordings/
