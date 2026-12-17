@@ -519,6 +519,13 @@ the car entirely, and the gearbox refuses a gear with the pedal up. Each is a
 way the clutch could be quietly not connected to anything while every gauge
 still read correctly.
 
+A second run, **launched**, is the one to compare with a published 0-100: revs
+held at half the redline, the clutch out in half a second, the throttle eased
+when the tyres let go and given back when they hook up, off the throttle across
+each change. The part-throttle run says the car drives; this one says how fast.
+A launch from idle at part throttle is especially unkind to a laggy turbo -
+the F40 takes 7.8 s that way and 5.4 s launched.
+
 ```
 build\enginio_validate.exe            check, and return non-zero if anything moved
 build\enginio_validate.exe --update   record current behaviour as the baseline
