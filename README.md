@@ -24,8 +24,23 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build 
 (Windows PowerShell 5.1 has no `&&` — separate the commands with `;` or run them
 one at a time.)
 
-The physics runs at the audio sample rate, so Debug builds compile with `/O2`
-too — an unoptimised build will not keep up with the audio thread.
+### macOS and Linux
+
+On macOS (Apple Silicon) SFML 3.1 is vendored in `deps/SFML-macos` as arm64
+dylibs, and CMake finds it there by default, so CLion only needs the folder
+opened. The executable links them through its rpath; nothing is copied. An
+Intel Mac or Linux needs its own SFML 3.1 build: install it into
+`deps/SFML-macos`, or pass `-DSFML_DIR=<prefix>/lib/cmake/SFML`.
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build
+```
+
+The physics runs at the audio sample rate, so Debug builds are optimised too
+(`/O2` with MSVC, `-O2` with clang and gcc): an unoptimised build will not keep
+up with the audio thread. CLion's default `cmake-build-debug` is a Debug build,
+so this matters there. At `-O0` the regression harness alone takes about five
+times as long.
 
 ## Controls
 
@@ -121,9 +136,12 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Appearance** — theme, accent hue, block and cam-cover colour, and which
   views to show. These apply instantly and never rebuild the engine.
 
-Thirteen **presets** ship with it, from a stock 2.0 four to a crossplane V8, a
-600cc superbike, a blown methanol drag motor, a turbo diesel, a 45-degree
-V-twin, a 1993 Ducati Monster 900 and a hydrogen six.
+Nineteen **presets** ship with it. Twelve are generic engines: a stock 2.0
+four, a crossplane V8, a 600cc superbike, a blown methanol drag motor, a turbo
+diesel, a 45-degree V-twin, a hydrogen six and so on. The other seven are real
+machines tuned against published figures: the Ducati Monster 900, S4R and
+S4RS, a Fiat Cinquecento Sporting, the Ferrari F40 and Enzo, and a 2022 Yamaha
+MT-10.
 
 They are **files, not code**: `presets/*.json`, read at startup in filename
 order, which is why they are numbered. Edit one in a text editor, drop a new one
@@ -190,7 +208,30 @@ to. What the presets produce:
 | 600cc inline-4 superbike | 76 kW at 13600 | 61 N m at 9700 |
 | 45 degree V-twin cruiser | 40 kW at 3000 | 158 N m at 1400 |
 | Ducati Monster 900 (1993) | 52 kW at 7100 | 77 N m at 5400 |
+| Hydrogen 3.0 inline-6 | 238 kW at 6100 | 528 N m at 2800 |
 
+The real machines, against what their makers publish:
+
+| Preset | Simulated | Published |
+| --- | --- | --- |
+| Ducati Monster S4R (2004) | 78 kW at 8900, 98 N m at 6000 | 83 kW at 8750, 96 N m at 7000 |
+| Ducati Monster S4RS (2006) | 92 kW at 10500*, 102 N m at 6900 | 96 kW at 9500, 104 N m at 7500 |
+| Fiat Cinquecento Sporting (1997) | 41 kW at 5000, 93 N m at 2700 | 40 kW at 5000, 88 N m at 2750 |
+| Ferrari F40 (F120 A) | 372 kW at 7750, 575 N m at 4600 | 352 kW at 7000, 577 N m at 4000 |
+| Ferrari Enzo (F140 B) | 475 kW at 8200*, 632 N m at 6000 | 485 kW at 7800, 657 N m at 5500 |
+| Yamaha MT-10 (2022) | 120 kW at 12200*, 109 N m at 8600 | 122 kW at 11500, 112 N m at 9000 |
+
+\* The curve is flat across the top: within 2% of the peak from the published
+peak speed to the limiter, so the dyno's coarse grid lands on the last point.
+
+Getting there meant longer cam durations on the Cinquecento (204 degrees made
+it run out of breath by 4000 rpm), longer intake tracts on the Ducatis and the
+MT-10 (airbox, stack and throttle body together, not just the runner), longer
+primaries on the Enzo and MT-10 to move their torque peaks up to where the real
+engines have them, and the same combustion efficiency as the other presets
+(the Ducatis and the Fiat had been set lower). The F40's clutch was rated below
+its own engine's torque and slipped in gear at full boost; it now holds.
+The Enzo is modelled without its cam phaser: see Known gaps.
 The Ducati is the one preset built against a workshop manual rather than from
 general knowledge, and it is the one worth checking. The manual gives 55 kW
 (73.7 CV) at 7000 rpm; the preset makes 52 kW and peaks at 7100. Torque comes
@@ -479,6 +520,12 @@ build\enginio_validate.exe            check, and return non-zero if anything mov
 build\enginio_validate.exe --update   record current behaviour as the baseline
 ```
 
+It is also registered with CTest, so `ctest` in the build directory runs it.
+
+Idle *bands* move by a few rpm between compilers (MSVC against clang, say), so
+only the idle mean is checked. When adding presets, append their lines rather
+than regenerating the whole file, or the diff fills with that noise.
+
 This exists because almost everything here is a coupled feedback loop and a
 local-looking change is not: adding the runner wave model turned every engine
 into a supercharger at every speed, and nothing in the diff said so. Regenerate
@@ -502,6 +549,14 @@ it is the clearest statement of what the change actually did.
   but they do not carry the higher harmonics, the entropy waves, or the
   reflection off a second area change. The wave amplitude carries a calibration
   factor for the same reason.
+- **The cam phaser is fully advanced at idle.** Below `vvtLowRpm` it applies
+  all of its authority, which on an intake phaser is also the most overlap, and
+  it follows engine speed there, so it moves with every swing of the idle. A
+  real phaser sits parked on its lock pin at idle. On a long race cam that
+  makes the idle hunt badly (the Enzo swung between 500 and 1700 rpm with it,
+  1100-1400 without, so its preset leaves the phaser off). Parking it at idle
+  fixes the Enzo but slightly widens the idle band of the three road presets
+  that use a phaser, so it has not been changed yet.
 - The gas dynamics run one exhaust collector regardless of layout; the split
   into per-bank collectors exists only in the sound synthesis.
 - No blowby and no crevice volumes; Woschni carries a calibration multiplier to
