@@ -440,6 +440,14 @@ const char* const kEn[] = {
     "REC",                                     // RecordingLabel
     "Saved ",                                  // RecordingSaved
     "Could not save the recording",            // RecordingFailed
+    "clutch it to change gear",                // GbGrind
+    "neutral",                                 // GbNeutral
+    "disengaged",                              // GbDisengaged
+    "slipping",                                // GbSlipping
+    "locked",                                  // GbLocked
+    " N m at the wheels",                      // GbAtWheels
+    "stop before selecting reverse",           // GbReverseMoving
+    "REVERSE GEAR",                            // ReverseGear
 };
 
 const char* const kIt[] = {
@@ -873,6 +881,14 @@ const char* const kIt[] = {
     "REG",                                     // RecordingLabel
     "Salvato ",                                // RecordingSaved
     "Impossibile salvare la registrazione",    // RecordingFailed
+    "premi la frizione per cambiare",          // GbGrind
+    "folle",                                   // GbNeutral
+    "disinnestata",                            // GbDisengaged
+    "slitta",                                  // GbSlipping
+    "innestata",                               // GbLocked
+    " N m alle ruote",                         // GbAtWheels
+    "fermati prima di mettere la retro",       // GbReverseMoving
+    "RETROMARCIA",                             // ReverseGear
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),

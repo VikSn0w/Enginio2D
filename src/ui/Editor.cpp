@@ -521,6 +521,7 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
                             "%.3f : 1", 0.01));
         }
         touch(ui.slider(tr(Str::FinalDrive), d.finalDrive, 1.50, 7.00, "%.2f : 1", 0.05));
+        touch(ui.toggle(tr(Str::ReverseGear), d.reverseGear));
         endA = ui.cursorY();
 
         ui.column(kColB, top, kColW);

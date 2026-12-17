@@ -26,19 +26,31 @@ void Drivetrain::setParams(const DrivetrainParams& p) {
     const double oldR = m_p.wheelRadius;
     m_p = p;
     if (m_gear > gearCount()) m_gear = gearCount();
+    if (m_gear < 0 && m_p.reverseRatio <= 0.0) m_gear = 0;
     const double newR = std::max(0.05, m_p.wheelRadius);
     if (oldR > 1.0e-9 && std::abs(newR - oldR) > 1.0e-9) m_wheelOmega *= oldR / newR;
 }
 
 bool Drivetrain::setGear(int g) {
-    g = std::clamp(g, 0, gearCount());
+    g = std::clamp(g, m_p.reverseRatio > 0.0 ? -1 : 0, gearCount());
     if (g == m_gear) return true;
+    m_reverseRefused = false;
     // Neutral is always available - that is what the lever falls into. Putting
     // it *into* a gear means getting the gearset to stop, and that is the
     // clutch's job. Without it the lever meets a shaft still turning at engine
     // speed, and the noise it makes is the point.
     if (g != 0 && m_pedal < m_p.shiftClutch) {
         m_grind = 1.0;
+        return false;
+    }
+    // Reverse has no synchro: with the car still rolling either way, or with
+    // the wheels still turning, the idler meets teeth moving the wrong way.
+    // Going *out* of reverse, into a forward gear, has the same problem.
+    const bool intoReverse = g == -1, outOfReverse = m_gear == -1 && g > 0;
+    if ((intoReverse || outOfReverse) &&
+        (std::abs(m_speed) > 0.8 || std::abs(m_wheelOmega) * m_p.wheelRadius > 0.8)) {
+        m_grind = 1.0;
+        m_reverseRefused = true;
         return false;
     }
     m_gear = g;
@@ -51,6 +63,10 @@ void Drivetrain::setBrake(double b) { m_brake = std::clamp(b, 0.0, 1.0); }
 void Drivetrain::setClutchPedal(double p) { m_pedal = std::clamp(p, 0.0, 1.0); }
 
 double Drivetrain::ratio() const {
+    // Negative in reverse: the same engine rotation turns the wheels backwards,
+    // and everything downstream - clutch slip, wheel torque, inertia - follows
+    // from the sign without a special case.
+    if (m_gear == -1) return -std::abs(m_p.reverseRatio) * m_p.finalDrive;
     if (m_gear <= 0 || m_gear > gearCount()) return 0.0;
     return m_p.gearRatios[static_cast<std::size_t>(m_gear - 1)] * m_p.finalDrive;
 }
@@ -82,7 +98,7 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     m_clutch = clutchCapacityNow();
     // A gear that has not finished going in carries nothing, however far up the
     // clutch pedal is.
-    const bool engaged = r > 0.0 && m_shiftTimer <= 0.0;
+    const bool engaged = r != 0.0 && m_shiftTimer <= 0.0;
 
     // ---- Rotating inertia at the driven wheels ------------------------------
     // The wheels themselves plus everything on the gearbox input side, which
@@ -169,8 +185,14 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     else if (m_speed < -0.001) net += rolling + brakeForce;
 
     m_accel += (net / m_p.mass - m_accel) * std::min(1.0, 12.0 * dt);
+    const double before = m_speed;
     m_speed += net / m_p.mass * dt;
-    if (m_speed < 0.0) m_speed = 0.0;   // no reverse, and no creeping backwards
+    // Brakes, rolling resistance and drag can bring the car to rest but never
+    // push it back through zero; only the tyre can do that, which is what
+    // keeps a stopped car from creeping off backwards on its own.
+    if ((before > 0.0 && m_speed < 0.0 && m_tractionForce >= 0.0) ||
+        (before < 0.0 && m_speed > 0.0 && m_tractionForce <= 0.0))
+        m_speed = 0.0;
 
     return torqueOnCrank;
 }

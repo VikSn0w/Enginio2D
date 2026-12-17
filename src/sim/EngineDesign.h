@@ -156,6 +156,7 @@ struct EngineDesign {
     double clutchFreePlay = 0.18;   // pedal position at which it is fully home
     double clutchBite     = 0.62;   // pedal position at which it lets go
     bool   driveRear      = true;   // which end is driven
+    bool   reverseGear    = true;   // motorcycles have none; its ratio follows first
     double cgHeightRatio  = 0.22;   // CG height / wheelbase, sets weight transfer
     double wheelInertia   = 1.6;    // kg m^2, driven wheels, hubs, brakes, shafts
     double transmissionEff= 0.92;   // gears and final drive

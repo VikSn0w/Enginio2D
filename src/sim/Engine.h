@@ -356,6 +356,8 @@ struct Snapshot {
     float wheelSlip        = 0.0f; // 0 = gripping, 1 = spinning
     float brake            = 0.0f;
     float gearGrind        = 0.0f; // decays after a shift the gearbox refused
+    bool  reverseRefused   = false; // that refusal was reverse asked for on the move
+    bool  hasReverse       = false;
     bool  stalled          = false;
     int   cylinderCount    = 0;
     std::array<CylinderView, kMaxCylinders> cyl{};

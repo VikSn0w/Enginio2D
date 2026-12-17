@@ -53,8 +53,10 @@ times as long.
 | `S` | starter motor |
 | `Q` / `E` | shift down / up |
 | `0`-`8`, `N` | select gear directly (0 or N is neutral) |
+| `-` | reverse (or `Q` from neutral) - only at a standstill |
 | `I` | ignition on/off |
 | `L` | hold for slow motion (crank and exhaust note both slow down together) |
+| `R` | start / stop recording the sound to `recordings/*.wav` |
 | `F11` | fullscreen |
 | `Esc` | quit |
 
@@ -575,7 +577,6 @@ it is the clearest statement of what the change actually did.
 - A refused gear change is silent apart from the lamp; there is no synchro
   model, no throttle blip, and no way to shift without the clutch even when the
   speeds do happen to match.
-- There is no reverse gear, and the car cannot roll backwards.
 - Only cylinder 1 is drawn in section; the others appear in the top view.
 - Applying an edit re-seeds the gas states at ambient, so the engine stumbles
   for a cycle or two before it settles.

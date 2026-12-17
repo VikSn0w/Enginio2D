@@ -253,7 +253,8 @@ private:
     std::atomic<float> m_gain{0.7f};
     std::atomic<bool>  m_starterCmd{false};
     std::atomic<bool>  m_ignitionCmd{true};
-    std::atomic<int>   m_gearRequest{-1};
+    static constexpr int kNoGearRequest = -100;
+    std::atomic<int>   m_gearRequest{kNoGearRequest};
     std::atomic<int>   m_shiftDelta{0};
 
     // Configuration hand-off: written by the UI thread, read by the audio

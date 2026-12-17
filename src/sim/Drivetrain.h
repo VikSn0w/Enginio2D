@@ -7,6 +7,9 @@ struct DrivetrainParams {
     // Six forward ratios; index 0 is first gear. Gear 0 is neutral.
     std::vector<double> gearRatios{3.55, 2.10, 1.45, 1.08, 0.88, 0.72};
     double finalDrive   = 3.90;
+    // Reverse is an idler gear, not synchronised, and usually a shade lower
+    // than first. Gear -1 selects it.
+    double reverseRatio = 3.90;
     double wheelRadius  = 0.31;   // m
     double mass         = 1250.0; // kg
     double dragArea     = 0.62;   // Cd * A, m^2
@@ -91,6 +94,8 @@ public:
     double brake() const       { return m_brake; }
     // Decays after a shift the gearbox refused, for the readout and the noise.
     double grind() const       { return m_grind; }
+    // Set when the refusal was reverse asked for on the move.
+    bool   reverseRefused() const { return m_reverseRefused && m_grind > 0.0; }
     bool   shifting() const    { return m_shiftTimer > 0.0; }
     // Crank speed the gearing implies for the current driven-wheel speed.
     double inputOmega() const  { return m_inputOmega; }
@@ -114,6 +119,7 @@ private:
     double m_inputOmega = 0.0;
     double m_shiftTimer = 0.0;
     double m_grind      = 0.0;
+    bool   m_reverseRefused = false;
 };
 
 } // namespace sim

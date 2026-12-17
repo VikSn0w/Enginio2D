@@ -168,6 +168,14 @@ enum class Str {
     RecordingLabel,
     RecordingSaved,
     RecordingFailed,
+    GbGrind,
+    GbNeutral,
+    GbDisengaged,
+    GbSlipping,
+    GbLocked,
+    GbAtWheels,
+    GbReverseMoving,
+    ReverseGear,
     Count
 };
 

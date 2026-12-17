@@ -1060,6 +1060,8 @@ Snapshot Engine::snapshot() const {
     s.wheelSlip        = static_cast<float>(m_drive.wheelSlip());
     s.brake            = static_cast<float>(m_drive.brake());
     s.gearGrind        = static_cast<float>(m_drive.grind());
+    s.reverseRefused   = m_drive.reverseRefused();
+    s.hasReverse       = m_drive.params().reverseRatio > 0.0;
     // A stalled engine is one the ignition is on for that is not turning. It is
     // only reachable now that the clutch is the driver's: before, the coupling
     // let go on its own long before the crank could be dragged down.

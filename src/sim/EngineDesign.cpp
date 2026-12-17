@@ -615,6 +615,8 @@ DrivetrainParams drivetrainFromDesign(const EngineDesign& din) {
     DrivetrainParams t;
     t.gearRatios.assign(d.gears.begin(), d.gears.begin() + d.gearCount);
     t.finalDrive     = d.finalDrive;
+    // A shade below first, as most boxes have it; 0 means there is none.
+    t.reverseRatio   = d.reverseGear && d.gearCount > 0 ? d.gears[0] * 1.08 : 0.0;
     t.wheelRadius    = d.wheelRadius;
     t.mass           = d.vehicleMass;
     t.dragArea       = d.dragArea;
@@ -1168,7 +1170,7 @@ namespace {
     X(primaryLength) X(primaryDia) X(collectorVol) X(header) X(muffler)        \
     X(gearCount) X(finalDrive) X(wheelRadius) X(vehicleMass) X(dragArea)       \
     X(tyreGrip) X(driveShare)                                                  \
-    X(clutchCapacity) X(brakeTorque)                                               X(clutchFreePlay) X(clutchBite) X(driveRear) X(cgHeightRatio)                  X(wheelInertia) X(transmissionEff)                                         \
+    X(clutchCapacity) X(brakeTorque) X(reverseGear)                                               X(clutchFreePlay) X(clutchBite) X(driveRear) X(cgHeightRatio)                  X(wheelInertia) X(transmissionEff)                                         \
     X(theme) X(accentHue) X(coverHue) X(coverSat) X(blockShade)                \
     X(showCutaway) X(showTopView)
 

@@ -69,6 +69,7 @@
   "driveShare": 0.85,
   "clutchCapacity": 135,
   "brakeTorque": 900,
+  "reverseGear": 0,
   "theme": 0,
   "accentHue": 220,
   "coverHue": 210,

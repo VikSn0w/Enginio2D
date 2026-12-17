@@ -691,18 +691,23 @@ void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
     const ui::Palette& pal = u.pal();
     u.text(ui::tr(ui::Str::Transmission), x, y, 13, pal.dim);
 
-    const int slots = std::max(2, s.gearCount + 1);
+    // R (when the box has one), N, then the forward gears.
+    const int first = s.hasReverse ? -1 : 0;
+    const int slots = std::max(2, s.gearCount + 1 - first);
     const float bw = (w - (slots - 1) * 6.0f) / slots;
     for (int i = 0; i < slots; ++i) {
-        const bool active = (i == s.gear);
+        const int g = first + i;
+        const bool active = (g == s.gear);
         u.rect(x + i * (bw + 6.0f), y + 20.0f, bw, 34.0f,
                active ? pal.accent : pal.panelAlt, active ? pal.accent : pal.line, 1.0f);
-        u.centred(i == 0 ? "N" : std::to_string(i), x + i * (bw + 6.0f) + bw * 0.5f,
+        u.centred(g == -1 ? "R" : g == 0 ? "N" : std::to_string(g), x + i * (bw + 6.0f) + bw * 0.5f,
                   y + 26.0f, 18, active ? sf::Color(20, 22, 28) : pal.dim);
     }
 
     u.text(ui::tr(ui::Str::RoadSpeed), x, y + 68.0f, 13, pal.dim);
-    u.right(fmt("%.0f km/h", s.speedKph), x + w, y + 64.0f, 22, pal.text);
+    // Negative in reverse; rounded away from "-0" at rest.
+    u.right(fmt("%.0f km/h", std::abs(s.speedKph) < 0.5f ? 0.0f : s.speedKph),
+            x + w, y + 64.0f, 22, pal.text);
 
     // The pedal and what the disc is doing about it are two different things,
     // and with a manual clutch both matter: the pedal is where your foot is,
@@ -717,14 +722,16 @@ void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
     u.rect(x + w * 0.45f, y + 118.0f, w * 0.55f * std::clamp(s.clutchLock, 0.0f, 1.0f),
            10.0f, std::abs(s.clutchSlip) > 120.0f ? pal.alert : pal.good);
 
-    const char* state = s.gearGrind > 0.05f ? "clutch it to change gear"
-                      : s.gear == 0         ? "neutral"
-                      : s.clutchLock < 0.02f ? "disengaged"
-                      : std::abs(s.clutchSlip) > 120.0f ? "slipping"
-                                                        : "locked";
+    using ui::Str;
+    const char* state = s.gearGrind > 0.05f ? ui::tr(s.reverseRefused ? Str::GbReverseMoving
+                                                                      : Str::GbGrind)
+                      : s.gear == 0         ? ui::tr(Str::GbNeutral)
+                      : s.clutchLock < 0.02f ? ui::tr(Str::GbDisengaged)
+                      : std::abs(s.clutchSlip) > 120.0f ? ui::tr(Str::GbSlipping)
+                                                        : ui::tr(Str::GbLocked);
     u.text(state, x, y + 136.0f, 12,
            s.gearGrind > 0.05f ? pal.alert : pal.dim);
-    u.right(fmt("%.0f N m at the wheels", s.wheelTorque), x + w, y + 136.0f, 12, pal.dim);
+    u.right(fmt("%.0f", s.wheelTorque) + ui::tr(Str::GbAtWheels), x + w, y + 136.0f, 12, pal.dim);
 }
 
 void drawBar(ui::Ui& u, const std::string& label, float value01, float x, float y,
@@ -963,6 +970,7 @@ int main() {
                         case K::E: sound.requestShift(1); break;
                         case K::Q: sound.requestShift(-1); break;
                         case K::N: case K::Num0: sound.requestGear(0); break;
+                        case K::Hyphen: sound.requestGear(-1); break;
                         case K::Num1: sound.requestGear(1); break;
                         case K::Num2: sound.requestGear(2); break;
                         case K::Num3: sound.requestGear(3); break;
