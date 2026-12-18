@@ -145,12 +145,12 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Appearance** — theme, accent hue, block and cam-cover colour, and which
   views to show. These apply instantly and never rebuild the engine.
 
-Nineteen **presets** ship with it. Twelve are generic engines: a stock 2.0
+Twenty-two **presets** ship with it. Twelve are generic engines: a stock 2.0
 four, a crossplane V8, a 600cc superbike, a blown methanol drag motor, a turbo
-diesel, a 45-degree V-twin, a hydrogen six and so on. The other seven are real
+diesel, a 45-degree V-twin, a hydrogen six and so on. The other ten are real
 machines tuned against published figures: the Ducati Monster 900, S4R and
-S4RS, a Fiat Cinquecento Sporting, the Ferrari F40 and Enzo, and a 2022 Yamaha
-MT-10.
+S4RS, a Fiat Cinquecento Sporting and Panda 100HP, the Ferrari F40 and Enzo,
+a 997 Porsche 911 Carrera, a 2022 Yamaha MT-10 and a 2018 Ducati Panigale V4.
 
 They are **files, not code**: `presets/*.json`, read at startup in filename
 order, which is why they are numbered. Edit one in a text editor, drop a new one
@@ -229,6 +229,9 @@ The real machines, against what their makers publish:
 | Ferrari F40 (F120 A) | 372 kW at 7750, 575 N m at 4600 | 352 kW at 7000, 577 N m at 4000 |
 | Ferrari Enzo (F140 B) | 475 kW at 8200*, 632 N m at 6000 | 485 kW at 7800, 657 N m at 5500 |
 | Yamaha MT-10 (2022) | 120 kW at 12200*, 109 N m at 8600 | 122 kW at 11500, 112 N m at 9000 |
+| Fiat Panda 100HP (2006) | 75 kW at 6500*, 127 N m at 4300 | 74 kW at 6000, 131 N m at 4500 |
+| Porsche 911 Carrera (997, 2005) | 235 kW at 6900, 380 N m at 5100 | 239 kW at 6800, 370 N m at 4250 |
+| Ducati Panigale V4 (2018) | 146 kW at 14000*, 115 N m at 9700 | 157 kW at 13000, 124 N m at 10000 |
 
 \* The curve is flat across the top: within 2% of the peak from the published
 peak speed to the limiter, so the dyno's coarse grid lands on the last point.
@@ -240,6 +243,15 @@ primaries on the Enzo and MT-10 to move their torque peaks up to where the real
 engines have them, and the same combustion efficiency as the other presets
 (the Ducatis and the Fiat had been set lower). The F40's clutch was rated below
 its own engine's torque and slipped in gear at full boost; it now holds.
+
+The three newest use published bore, stroke, compression and gear ratios (the
+Panda's final drive, 14/57, comes from owners rather than Fiat). The Panigale
+is the one that falls short: 7% under on both power and torque, however wide
+the intake and exhaust are made, which is the high-rpm breathing limit
+described under known gaps. Its crank is modelled as the generic odd-fire V4
+(90-270-90-270); the real Twin Pulse fires 90-200-90-340. The 997's VarioCam
+phaser locks at mid travel at idle, which gives the steadiest idle of the
+three settings.
 The Enzo's phaser locks **retarded** at idle. Locked advanced, which is what
 every phaser did before the lock was a setting (and what older designs still
 get), an intake phaser idles at maximum overlap and follows every swing of the
