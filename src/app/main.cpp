@@ -1,3 +1,4 @@
+#include <cctype>
 #include <SFML/Graphics.hpp>
 #include <SFML/Audio.hpp>
 
@@ -690,18 +691,23 @@ void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
     const ui::Palette& pal = u.pal();
     u.text(ui::tr(ui::Str::Transmission), x, y, 13, pal.dim);
 
-    const int slots = std::max(2, s.gearCount + 1);
+    // R (when the box has one), N, then the forward gears.
+    const int first = s.hasReverse ? -1 : 0;
+    const int slots = std::max(2, s.gearCount + 1 - first);
     const float bw = (w - (slots - 1) * 6.0f) / slots;
     for (int i = 0; i < slots; ++i) {
-        const bool active = (i == s.gear);
+        const int g = first + i;
+        const bool active = (g == s.gear);
         u.rect(x + i * (bw + 6.0f), y + 20.0f, bw, 34.0f,
                active ? pal.accent : pal.panelAlt, active ? pal.accent : pal.line, 1.0f);
-        u.centred(i == 0 ? "N" : std::to_string(i), x + i * (bw + 6.0f) + bw * 0.5f,
+        u.centred(g == -1 ? "R" : g == 0 ? "N" : std::to_string(g), x + i * (bw + 6.0f) + bw * 0.5f,
                   y + 26.0f, 18, active ? sf::Color(20, 22, 28) : pal.dim);
     }
 
     u.text(ui::tr(ui::Str::RoadSpeed), x, y + 68.0f, 13, pal.dim);
-    u.right(fmt("%.0f km/h", s.speedKph), x + w, y + 64.0f, 22, pal.text);
+    // Negative in reverse; rounded away from "-0" at rest.
+    u.right(fmt("%.0f km/h", std::abs(s.speedKph) < 0.5f ? 0.0f : s.speedKph),
+            x + w, y + 64.0f, 22, pal.text);
 
     // The pedal and what the disc is doing about it are two different things,
     // and with a manual clutch both matter: the pedal is where your foot is,
@@ -716,14 +722,16 @@ void drawGearbox(ui::Ui& u, const sim::Snapshot& s, float x, float y, float w) {
     u.rect(x + w * 0.45f, y + 118.0f, w * 0.55f * std::clamp(s.clutchLock, 0.0f, 1.0f),
            10.0f, std::abs(s.clutchSlip) > 120.0f ? pal.alert : pal.good);
 
-    const char* state = s.gearGrind > 0.05f ? "clutch it to change gear"
-                      : s.gear == 0         ? "neutral"
-                      : s.clutchLock < 0.02f ? "disengaged"
-                      : std::abs(s.clutchSlip) > 120.0f ? "slipping"
-                                                        : "locked";
+    using ui::Str;
+    const char* state = s.gearGrind > 0.05f ? ui::tr(s.reverseRefused ? Str::GbReverseMoving
+                                                                      : Str::GbGrind)
+                      : s.gear == 0         ? ui::tr(Str::GbNeutral)
+                      : s.clutchLock < 0.02f ? ui::tr(Str::GbDisengaged)
+                      : std::abs(s.clutchSlip) > 120.0f ? ui::tr(Str::GbSlipping)
+                                                        : ui::tr(Str::GbLocked);
     u.text(state, x, y + 136.0f, 12,
            s.gearGrind > 0.05f ? pal.alert : pal.dim);
-    u.right(fmt("%.0f N m at the wheels", s.wheelTorque), x + w, y + 136.0f, 12, pal.dim);
+    u.right(fmt("%.0f", s.wheelTorque) + ui::tr(Str::GbAtWheels), x + w, y + 136.0f, 12, pal.dim);
 }
 
 void drawBar(ui::Ui& u, const std::string& label, float value01, float x, float y,
@@ -798,13 +806,18 @@ void drawLamps(ui::Ui& u, const sim::Snapshot& s, const sim::EngineParams& p,
         {ui::tr(ui::Str::LampKnock), s.knock > 0.05f, pal.alert},
         {ui::tr(ui::Str::LampFloat), s.valveFloat > 0.02f, pal.alert},
         {ui::tr(ui::Str::LampOil),   s.oilPressure < 0.9f && s.rpm > 300.0f, pal.alert},
-        {ui::tr(ui::Str::LampCold),  s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
+        // Lit while the engine is being fed extra for being cold: a choke on a
+        // carburettor, enrichment on injection.
+        {ui::tr(p.fuelSystem == 0 ? ui::Str::LampChoke : ui::Str::LampCold),
+         s.coldEnrich > 0.15f || s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
         {ui::tr(ui::Str::LampBoost), s.boost > 5.0f, pal.good},
         // Three things only a driver-operated clutch can produce: an engine
         // dragged to a stop, tyres turning faster than the road, and a lever
         // pushed at a gearset that is still spinning.
         {ui::tr(ui::Str::LampStall), s.stalled, pal.alert},
         {ui::tr(ui::Str::LampSpin),  s.wheelSlip > 0.30f, pal.alert},
+        {ui::tr(s.looped ? ui::Str::LampLooped : ui::Str::LampWheelie),
+         s.looped || s.pitchDeg > 1.0f, pal.alert},
         {ui::tr(ui::Str::LampGrind), s.gearGrind > 0.05f, pal.alert},
         {ui::tr(ui::Str::LampLimit), s.rpm > static_cast<float>(p.redline) - 100.0, pal.alert},
     };
@@ -873,6 +886,9 @@ int main() {
     float brakeCmd = 0.0f;
     float clutchCmd = 0.0f;
     bool  ignition = true;
+    // What the last R press did, shown where the recording indicator was.
+    std::string recordMessage;
+    float recordMessageTimer = 0.0f;
     bool  fullscreen = false;
     bool  pendingChange = false;
     bool  forceApply = false;
@@ -938,6 +954,20 @@ int main() {
                     switch (key->code) {
                         case K::Escape: window.close(); break;
                         case K::I: ignition = !ignition; sound.setIgnition(ignition); break;
+                        case K::R:
+                            if (!sound.recording()) {
+                                sound.startRecording();
+                            } else {
+                                std::string stem;
+                                for (char ch : design.name)
+                                    stem += std::isalnum(static_cast<unsigned char>(ch)) ? ch : '-';
+                                const std::string path = sound.stopRecording("recordings", stem);
+                                recordMessage = path.empty()
+                                    ? std::string(ui::tr(ui::Str::RecordingFailed))
+                                    : std::string(ui::tr(ui::Str::RecordingSaved)) + path;
+                                recordMessageTimer = 5.0f;
+                            }
+                            break;
                         // Relative shifts are resolved against the gear the
                         // simulation is in, not the one on screen: the gearbox
                         // may have just refused a change, and the snapshot
@@ -945,6 +975,7 @@ int main() {
                         case K::E: sound.requestShift(1); break;
                         case K::Q: sound.requestShift(-1); break;
                         case K::N: case K::Num0: sound.requestGear(0); break;
+                        case K::Hyphen: sound.requestGear(-1); break;
                         case K::Num1: sound.requestGear(1); break;
                         case K::Num2: sound.requestGear(2); break;
                         case K::Num3: sound.requestGear(3); break;
@@ -1083,6 +1114,8 @@ int main() {
         gui.readout(ui::tr(ui::Str::Bsfc), s.bsfc > 1.0f ? fmt("%.0f g/kWh", s.bsfc) : std::string("-"));
         gui.readout(ui::tr(ui::Str::Friction), fmt("%.2f bar", s.fmep));
         gui.readout(ui::tr(ui::Str::OilTemp), fmt("%.0f C", s.oilTemp - 273.15f));
+        gui.readout(ui::tr(ui::Str::CoolantTemp), fmt("%.0f C", s.blockTemp - 273.15f),
+                    s.coldEnrich > 0.3f ? palette.intake : palette.text);
         gui.readout(ui::tr(ui::Str::OilPressure), fmt("%.2f bar", s.oilPressure),
                     s.oilPressure < 0.9f && s.rpm > 300.0f ? palette.alert : palette.text);
         gui.readout(ui::tr(ui::Str::ValveFloat), fmt("%.0f %%", s.valveFloat * 100.0f),
@@ -1091,6 +1124,8 @@ int main() {
         gui.readout(ui::tr(ui::Str::ClutchSlip), fmt("%.0f rpm", s.clutchSlip));
         gui.readout(ui::tr(ui::Str::WheelSlip), fmt("%.0f %%", s.wheelSlip * 100.0f),
                     s.wheelSlip > 0.30f ? palette.alert : palette.text);
+        gui.readout(ui::tr(ui::Str::PitchReadout), fmt("%.1f deg", s.pitchDeg),
+                    s.pitchDeg > 1.0f ? palette.alert : palette.text);
         gui.readout(ui::tr(ui::Str::LampKnock), fmt("%.0f %%", s.knock * 100.0f),
                     s.knock > 0.05f ? palette.alert : palette.text);
 
@@ -1103,6 +1138,19 @@ int main() {
         gui.text(ignition ? ui::tr(ui::Str::IgnitionOn) : ui::tr(ui::Str::IgnitionOff),
                  ix + 18.0f, 522.0f, 13, ignition ? palette.good : palette.alert);
         gui.text(ui::tr(ui::Str::ControlsHint), ix + 18.0f, 544.0f, 12, palette.dim);
+        if (sound.recording()) {
+            const int secs = static_cast<int>(sound.recordedSeconds());
+            // Blinks at 1 Hz, the way a recorder's lamp does.
+            const bool lit = (static_cast<int>(sound.recordedSeconds() * 2.0) % 2) == 0;
+            if (lit) gui.rect(ix + 200.0f, 526.0f, 10.0f, 10.0f, palette.alert);
+            gui.text(std::string(ui::tr(ui::Str::RecordingLabel)) +
+                         " " + std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") +
+                         std::to_string(secs % 60),
+                     ix + 216.0f, 522.0f, 13, palette.alert);
+        } else if (recordMessageTimer > 0.0f) {
+            recordMessageTimer -= dt;
+            gui.text(recordMessage, ix + 200.0f, 522.0f, 12, palette.dim);
+        }
 
         // ---- Plots ----------------------------------------------------------
         drawValveDiagram(gui, params, s.camAdvance, c1, 12.0f, 584.0f, 480.0f, 216.0f);

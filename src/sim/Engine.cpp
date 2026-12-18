@@ -138,10 +138,7 @@ void Engine::rebuild(bool preserveMotion) {
     buildLiftTable(m_intakeLift, m_p.intake);
     buildLiftTable(m_exhaustLift, m_p.exhaust);
 
-    const double runnerVol   = m_p.intakeRunner.length * m_p.intakeRunner.area;
-    const double exRunnerVol = m_p.exhaustRunner.length * m_p.exhaustRunner.area;
-
-    // Wetted area of the exhaust, for the wall heat transfer. The primary is a
+    // Wetted area of the exhaust, for the wall's thermal mass. The primary is a
     // pipe of the runner's own cross-section; the collector is taken as a can
     // three times as long as it is wide, which is what most of them are.
     const double exDia = std::sqrt(4.0 * m_p.exhaustRunner.area / kPi);
@@ -154,6 +151,7 @@ void Engine::rebuild(bool preserveMotion) {
         m_omega      = 0.0;
         m_throttle   = 0.0;
         m_oilTemp    = m_p.oilStartTemp;
+        m_blockTemp  = m_p.oilStartTemp;
     }
     m_spool = 0.0;
     m_boostPressure = Thermo::pAmb;
@@ -172,16 +170,12 @@ void Engine::rebuild(bool preserveMotion) {
         c.mass        = c.pressure * c.volume / (Thermo::R * c.temperature);
         c.energy      = c.mass * Thermo::energy(c.temperature, 0.0);
 
-        c.runnerMass   = Thermo::pAmb * runnerVol / (Thermo::R * Thermo::tAmb);
-        c.runnerEnergy = c.runnerMass * Thermo::energy(Thermo::tAmb, 0.0);
-        c.exRunnerMass   = Thermo::pAmb * exRunnerVol / (Thermo::R * Thermo::tAmb);
-        c.exRunnerEnergy = c.exRunnerMass * Thermo::energy(Thermo::tAmb, 1.0);
-        c.exRunnerBurned = c.exRunnerMass;
-
-        c.intakeWave.configure(m_p.intakeRunner.length, m_p.intakeRunner.area,
-                               m_p.intakeReflect, m_p.waveDamping, m_p.waveStrength);
-        c.exhaustWave.configure(m_p.exhaustRunner.length, m_p.exhaustRunner.area,
-                                m_p.exhaustReflect, m_p.waveDamping, m_p.waveStrength);
+        c.intakePipe.configure(m_p.intakeRunner.length, m_p.intakeRunner.area,
+                               m_p.intakeRunner.darcy, m_p.intakeRunner.zeta,
+                               Thermo::tAmb, 0.0);
+        c.exhaustPipe.configure(m_p.exhaustRunner.length, m_p.exhaustRunner.area,
+                                m_p.exhaustRunner.darcy, m_p.exhaustRunner.zeta,
+                                Thermo::tAmb, 1.0);
     }
 
     m_plenumMass   = Thermo::pAmb * m_p.plenumVolume / (Thermo::R * Thermo::tAmb);
@@ -261,9 +255,13 @@ double Engine::portArea(const ValveTiming& v, double lift) const {
     return v.count * cd * std::min(curtain, seat);
 }
 
-double Engine::orificeFlow(double pUp, double tUp, double pDown, double area) {
+double orificeFlow(double pUp, double tUp, double pDown, double area) {
     if (area <= 0.0 || pUp <= pDown || tUp <= 0.0) return 0.0;
     return area * pUp * g_psi(pDown / pUp) / std::sqrt(Thermo::R * tUp);
+}
+
+double Engine::orificeFlow(double pUp, double tUp, double pDown, double area) {
+    return sim::orificeFlow(pUp, tUp, pDown, area);
 }
 
 // ---------------------------------------------------------------------------
@@ -363,8 +361,6 @@ void Engine::step(double dt) {
     const double omegaDeg = m_omega / kDegRad;   // deg/s
     m_crankAngle = wrap720(m_crankAngle + omegaDeg * dt);
 
-    const double runnerVol   = m_p.intakeRunner.length * m_p.intakeRunner.area;
-    const double exRunnerVol = m_p.exhaustRunner.length * m_p.exhaustRunner.area;
     const bool   diesel      = m_p.fuel.compressionIgnition;
 
     // Move mass, energy and composition from the higher-pressure node to the
@@ -382,19 +378,6 @@ void Engine::step(double dt) {
         *up.mass -= dm; *up.energy -= dm * h; *up.burned -= db;
         *dn.mass += dm; *dn.energy += dm * h; *dn.burned += db;
         return (aUp ? dm : -dm) / dt;
-    };
-
-    // Transport a known mass flow (sign gives the direction) between nodes.
-    auto convect = [&](Node a, Node b, double mdot) {
-        const bool aUp = mdot >= 0.0;
-        Node& up = aUp ? a : b;
-        Node& dn = aUp ? b : a;
-        const double dm = std::min(std::abs(mdot) * dt, 0.25 * *up.mass);
-        const double h  = Thermo::enthalpy(up.T, up.y);
-        const double db = dm * up.y;
-        *up.mass -= dm; *up.energy -= dm * h; *up.burned -= db;
-        *dn.mass += dm; *dn.energy += dm * h; *dn.burned += db;
-        return dm;
     };
 
     // ---- Exhaust pipe heat loss --------------------------------------------
@@ -470,7 +453,10 @@ void Engine::step(double dt) {
         // below, because torque follows timing within one firing where it takes
         // several cycles to follow the manifold. Running both loops hard makes
         // them fight, and the engine hunts by hundreds of rpm.
-        const double err  = (m_p.idleTargetRpm - m_rpmFilt) / m_p.idleTargetRpm;
+        // Fast idle when cold: up to a quarter more, falling away as it warms,
+        // which is what keeps a cold engine with thick oil from stalling.
+        const double idleTarget = m_p.idleTargetRpm * (1.0 + 0.25 * coldFraction());
+        const double err  = (idleTarget - m_rpmFilt) / m_p.idleTargetRpm;
         const double derr = -m_rpmRate / m_p.idleTargetRpm;
         m_idleIntegral = std::clamp(m_idleIntegral + err * dt * 0.25, 0.0, 1.0);
         m_idleCmd = std::clamp(m_idleIntegral + 0.35 * err + 0.25 * derr, 0.0, 1.0);
@@ -508,16 +494,24 @@ void Engine::step(double dt) {
     double peakForFriction = 0.0;
 
     const double meanPistonSpeed = 2.0 * m_p.stroke * std::abs(m_omega) / (2.0 * kPi);
-    const bool   fuelCut = !m_ignition || rpm() > m_p.redline;
+    const bool   fuelCut = !m_ignition || rpm() > m_p.redline || m_drive.wheelieCut();
 
     // ---- Cam phaser ----------------------------------------------------------
     // Advanced at low speed, where an early intake close traps the most charge;
     // returned as speed rises, where the column's own momentum does that job and
     // overlap is worth more.
     {
+        // At idle the phaser sits on its lock pin, at vvtPark of its authority,
+        // and only leaves it once the engine is clear of idle. Parked fully
+        // advanced, an intake phaser also gives the most overlap there, which on
+        // a long cam dilutes the charge enough to make the idle hunt - and one
+        // that tracks speed at idle moves with every swing and feeds it.
+        const double idleTop = m_p.idleTargetRpm * 1.25;
+        const double in = std::clamp((rpm() - idleTop) /
+                                     std::max(200.0, m_p.vvtLowRpm - idleTop), 0.0, 1.0);
         const double f = std::clamp((rpm() - m_p.vvtLowRpm) /
                                     std::max(200.0, m_p.vvtHighRpm - m_p.vvtLowRpm), 0.0, 1.0);
-        const double want = m_p.vvtRange * (1.0 - f);
+        const double want = m_p.vvtRange * (m_p.vvtPark + (1.0 - m_p.vvtPark) * in) * (1.0 - f);
         m_camAdvance += (want - m_camAdvance) * std::min(1.0, 6.0 * dt);
     }
 
@@ -536,6 +530,18 @@ void Engine::step(double dt) {
     const double loadForMix = std::clamp(loadFrac, 0.0, 1.0);
     m_lambda = m_p.lambdaCruise + (m_p.lambdaPower - m_p.lambdaCruise) *
                                   std::clamp((loadFrac - 0.55) / 0.45, 0.0, 1.0);
+
+    // Cold-start enrichment. On cold walls part of the fuel condenses in the
+    // port and the chamber instead of burning, so a cold engine has to be fed
+    // more than it will use: an ECU reads the coolant and adds it, a
+    // carburettor has a choke that does it more crudely, and both give it back
+    // as the metal warms. Diesels inject into hot compressed air and need none.
+    if (m_p.fuelSystem == 0)      m_lambda *= 1.0 - 0.30 * coldFraction();
+    else if (!diesel)             m_lambda *= 1.0 - 0.20 * coldFraction();
+    // The chamber wall runs a fixed margin above the metal behind it, so a cold
+    // block is a cold wall: more heat lost to it, less work out of each charge.
+    const double wallTempNow = std::max(m_blockTemp,
+                                        m_p.wallTemp - (thermostatTemp() - m_blockTemp));
 
     // A carburettor is not told what to deliver: it meters fuel by the
     // depression a venturi makes, which goes with the square of airflow while
@@ -636,96 +642,67 @@ void Engine::step(double dt) {
         const double aInt = portArea(m_p.intake,  c.intakeLift);
         const double aExh = portArea(m_p.exhaust, c.exhaustLift);
 
-        auto cylNode = [&] {
-            const double y = std::clamp(c.burnedMass / std::max(c.mass, 1e-12), 0.0, 1.0);
-            return Node{&c.mass, &c.energy, &c.burnedMass, c.pressure, c.temperature, y};
-        };
-        auto runNode = [&] {
-            const double y = std::clamp(c.runnerBurned / std::max(c.runnerMass, 1e-12), 0.0, 1.0);
-            return Node{&c.runnerMass, &c.runnerEnergy, &c.runnerBurned,
-                        c.runnerPressure, c.runnerTemp, y};
-        };
-        auto exRunNode = [&] {
-            return Node{&c.exRunnerMass, &c.exRunnerEnergy, &c.exRunnerBurned,
-                        c.exRunnerPressure, c.exRunnerTemp, 1.0};
-        };
-
-        // ---- Runner columns --------------------------------------------------
-        // A runner is not a restriction but an inertance: the gas column has to
-        // be accelerated, which is what makes ram charging and the exhaust
-        // extraction pulse possible.
-        // Momentum of the gas column: dm/dt = A/L * (dp - losses). Without the
-        // loss terms the column rings forever; real runners lose energy to
-        // form drag at the bends and to wall friction.
-        auto accelerate = [&](double& mdot, double pUp, double pDn, double rho,
-                              const RunnerSpec& spec) {
-            const double v2loss = 0.5 * spec.zeta * mdot * std::abs(mdot) /
-                                  (std::max(rho, 0.05) * spec.area * spec.area);
-            const double vloss = spec.viscous * mdot;
-            const double dmdot = (spec.area / spec.length) * (pUp - pDn - v2loss - vloss);
-            mdot += dmdot * dt;
-        };
-
-        const double rhoRunner = c.runnerPressure / (Thermo::R * c.runnerTemp);
-        accelerate(c.intakeFlowRate, m_plenumPressure, c.runnerPressure,
-                   rhoRunner, m_p.intakeRunner);
-        const double intoRunner = convect(plenumNode(), runNode(), c.intakeFlowRate);
-        // The injector sits in the port, so the evaporation happens here.
-        if (c.intakeFlowRate > 0.0 && coolPerKgAir > 0.0)
-            c.runnerEnergy -= intoRunner * coolPerKgAir;
-
-        const double rhoEx = c.exRunnerPressure / (Thermo::R * c.exRunnerTemp);
-        const std::size_t bank = ci < m_p.cylinderBank.size()
-                               ? std::min(static_cast<std::size_t>(std::max(0, m_p.cylinderBank[ci])),
-                                          m_bankCount - 1)
-                               : 0;
-        accelerate(c.exhaustFlowRate, c.exRunnerPressure, m_collectorPressure[bank],
-                   rhoEx, m_p.exhaustRunner);
-        convect(exRunNode(), collector(bank), c.exhaustFlowRate);
-        pipeLoss(c.exRunnerEnergy, c.exRunnerMass, c.exRunnerTemp, c.exWallTemp,
-                 m_exRunnerWallArea, c.exhaustFlowRate);
-
-        // Refresh the runner states before the valves see them.
-        auto refreshRunner = [&] {
-            const double y = std::clamp(c.runnerBurned / std::max(c.runnerMass, 1e-12), 0.0, 1.0);
-            c.runnerTemp = Thermo::temperature(c.runnerEnergy / std::max(c.runnerMass, 1e-12), y);
-            c.runnerPressure = c.runnerMass * Thermo::R * c.runnerTemp / runnerVol;
-            c.exRunnerTemp = Thermo::temperature(c.exRunnerEnergy / std::max(c.exRunnerMass, 1e-12), 1.0);
-            c.exRunnerPressure = c.exRunnerMass * Thermo::R * c.exRunnerTemp / exRunnerVol;
-        };
-        refreshRunner();
-
-        // ---- Travelling waves -------------------------------------------------
-        // Each port launches a wave into its runner and hears one come back a
-        // round trip later. What returns is added to the static runner pressure
-        // when the valves are worked out below, so a pipe's *length* decides
-        // when it helps - the extraction pulse that scavenges an exhaust port,
-        // and the returning compression that rams an intake one.
+        // ---- Valves and pipes ---------------------------------------------------
+        // Each valve is the head end of its pipe, solved there as a boundary
+        // (see GasPipe.h). The runner opens into the plenum, the primary into
+        // its bank's collector; whatever crosses either end of either pipe is
+        // booked to the volume on the other side of it.
+        PipeTransfer viaIntake, viaExhaust;
         {
-            const double cIn = std::sqrt(1.4 * Thermo::R * std::max(120.0, c.runnerTemp));
-            const double cEx = std::sqrt(1.33 * Thermo::R * std::max(120.0, c.exRunnerTemp));
-            // Flow into the pipe at the valve: the exhaust is blown into, the
-            // intake is drawn out of, and the sign of the launched wave follows.
-            c.intakeWavePa  = c.intakeWave.step(dt, -c.valveFlowIntake, cIn,
-                                                c.runnerPressure);
-            c.exhaustWavePa = c.exhaustWave.step(dt, c.valveFlowExhaust, cEx,
-                                                 c.exRunnerPressure);
-        }
+            const double yC = std::clamp(c.burnedMass / std::max(c.mass, 1e-12), 0.0, 1.0);
+            const ValveSide vIn {aInt, c.pressure, c.temperature, yC, c.mass};
+            const ValveSide vEx {aExh, c.pressure, c.temperature, yC, c.mass};
+            const double yPl = std::clamp(m_plenumBurned / std::max(m_plenumMass, 1e-12), 0.0, 1.0);
+            // The intake is warmed on its way in: the port is cast into a
+            // head at coolant temperature, and the manifold bolted to it sits
+            // somewhere between that and the air outside. Taken as the
+            // midpoint, it costs a road engine some 10-20 K of charge
+            // temperature at full load - a few percent of its density - and
+            // more at low speed, where the charge spends longer in the pipe.
+            double unused = 0.0;
+            const double runnerWall = Thermo::tAmb + 0.5 * (m_blockTemp - Thermo::tAmb);
+            const PipeTransfer t = c.intakePipe.step(dt, vIn, {m_plenumPressure, m_plenumTemp, yPl},
+                                                     coolPerKgAir, runnerWall, viaIntake, unused);
+            m_plenumMass += t.mass; m_plenumEnergy += t.energy; m_plenumBurned += t.burned;
+            m_plenumMass = std::max(m_plenumMass, 1e-9);
+            m_plenumBurned = std::clamp(m_plenumBurned, 0.0, m_plenumMass);
+            const double y = m_plenumBurned / m_plenumMass;
+            m_plenumTemp = Thermo::temperature(m_plenumEnergy / m_plenumMass, y);
+            m_plenumPressure = m_plenumMass * Thermo::R * m_plenumTemp / m_p.plenumVolume;
 
-        // ---- Valves ----------------------------------------------------------
-        Node runPort = runNode();
-        Node exPort  = exRunNode();
-        runPort.p = std::max(500.0, runPort.p + c.intakeWavePa);
-        exPort.p  = std::max(500.0, exPort.p + c.exhaustWavePa);
-        const double intoCyl = exchange(runPort, cylNode(), aInt);
-        const double outCyl  = -exchange(exPort, cylNode(), aExh);
-        c.valveFlowIntake  = intoCyl;
-        c.valveFlowExhaust = outCyl;
-        if (intoCyl > 0.0) {
-            const double yRun = std::clamp(c.runnerBurned / std::max(c.runnerMass, 1e-12), 0.0, 1.0);
-            c.freshTrapped += intoCyl * (1.0 - yRun) * dt;
+            const std::size_t bank = ci < m_p.cylinderBank.size()
+                ? std::min(static_cast<std::size_t>(std::max(0, m_p.cylinderBank[ci])), m_bankCount - 1)
+                : 0;
+            double heat = 0.0;
+            const PipeTransfer te = c.exhaustPipe.step(
+                dt, vEx, {m_collectorPressure[bank], m_collectorTemp[bank], 1.0}, 0.0,
+                c.exWallTemp, viaExhaust, heat);
+            m_collectorMass[bank]   += te.mass;
+            m_collectorEnergy[bank] += te.energy;
+            m_collectorBurned[bank] += te.burned;
+            // The primary is a radiator: the gas heats its wall, and the wall
+            // sheds that to the air, by radiation once it glows.
+            const double q = heat / dt;
+            const double wa = m_exRunnerWallArea;
+            const double t4 = c.exWallTemp * c.exWallTemp * c.exWallTemp * c.exWallTemp;
+            const double out = 22.0 * wa * (c.exWallTemp - Thermo::tAmb) +
+                               4.54e-8 * wa * (t4 - kAmbient4);
+            c.exWallTemp += (q - out) / (5850.0 * wa) * dt;
+            c.exWallTemp = std::clamp(c.exWallTemp, Thermo::tAmb, 1600.0);
         }
-        refreshRunner();
+        c.mass       += viaIntake.mass + viaExhaust.mass;
+        c.energy     += viaIntake.energy + viaExhaust.energy;
+        c.burnedMass += viaIntake.burned + viaExhaust.burned;
+        c.valveFlowIntake  = viaIntake.mass / dt;
+        c.valveFlowExhaust = -viaExhaust.mass / dt;
+        // Fresh charge is counted net: what the intake later pushes back up the
+        // runner before the valve closes was never trapped.
+        c.freshTrapped += viaIntake.mass - viaIntake.burned;
+        // The gauges and the sound read the pipes' mean pressure, which is the
+        // nearest thing to what the lumped runners used to report.
+        c.runnerPressure   = c.intakePipe.meanPressure();
+        c.exRunnerPressure = c.exhaustPipe.meanPressure();
+        c.exRunnerTemp     = c.exhaustPipe.meanTemperature();
 
         // ---- Charge state after the flows ------------------------------------
         auto refreshCylinder = [&] {
@@ -883,7 +860,7 @@ void Engine::step(double dt) {
         const double area = 2.0 * m_pistonArea + kPi * m_p.bore * (c.volume / m_pistonArea);
         // Detonation scrubs the boundary layer off the chamber walls, which is
         // what actually melts pistons.
-        const double dQwall = hc * area * (c.temperature - m_p.wallTemp) * dt *
+        const double dQwall = hc * area * (c.temperature - wallTempNow) * dt *
                               (1.0 + 2.0 * c.knockShock);
 
         // Motored pressure reference, integrated polytropically. dV per sub-step
@@ -963,6 +940,20 @@ void Engine::step(double dt) {
         m_collectorTemp[b] = Thermo::temperature(m_collectorEnergy[b] / m_collectorMass[b], 1.0);
         m_collectorPressure[b] = m_collectorMass[b] * Thermo::R * m_collectorTemp[b] /
                                  m_collectorVolEach;
+    }
+
+    // ---- Block -----------------------------------------------------------------
+    // Warms with the heat the engine rejects - more of it under load - until
+    // the thermostat holds it. Air-cooled engines have no thermostat as such,
+    // but their fins settle the same way. Stopped, it cools slowly.
+    {
+        const double duty = rpm() > 300.0
+            ? std::clamp(rpm() / 3000.0, 0.15, 1.0) * (0.35 + 0.65 * loadForMix) : 0.0;
+        if (duty > 0.0)
+            m_blockTemp += (thermostatTemp() - m_blockTemp) * std::min(1.0, dt * duty / 40.0);
+        else
+            m_blockTemp += (Thermo::tAmb - m_blockTemp) * std::min(1.0, dt / 900.0);
+        m_blockTemp = std::min(m_blockTemp, thermostatTemp());
     }
 
     // ---- Oil -----------------------------------------------------------------
@@ -1052,6 +1043,10 @@ Snapshot Engine::snapshot() const {
     s.wheelSlip        = static_cast<float>(m_drive.wheelSlip());
     s.brake            = static_cast<float>(m_drive.brake());
     s.gearGrind        = static_cast<float>(m_drive.grind());
+    s.reverseRefused   = m_drive.reverseRefused();
+    s.hasReverse       = m_drive.params().reverseRatio > 0.0;
+    s.pitchDeg         = static_cast<float>(m_drive.pitch() * 57.2957795);
+    s.looped           = m_drive.looped();
     // A stalled engine is one the ignition is on for that is not turning. It is
     // only reachable now that the clutch is the driver's: before, the coupling
     // let go on its own long before the crank could be dragged down.
@@ -1082,6 +1077,8 @@ Snapshot Engine::snapshot() const {
     s.knock            = static_cast<float>(std::clamp(m_knockLevel, 0.0, 1.0));
     s.knockRetard      = static_cast<float>(m_knockRetard);
     s.oilTemp          = static_cast<float>(m_oilTemp);
+    s.blockTemp        = static_cast<float>(m_blockTemp);
+    s.coldEnrich       = m_p.fuel.compressionIgnition ? 0.0f : static_cast<float>(coldFraction());
     s.oilPressure      = static_cast<float>(m_oilPressure * 1e-5);
     s.camAdvance       = static_cast<float>(m_camAdvance);
     s.valveFloat       = static_cast<float>(m_floatLoss);

@@ -10,7 +10,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 if(MSVC)
     add_compile_options(/EHsc $<$<CONFIG:Debug>:/O2>)
+else()
+    # Same reason on clang/gcc: CLion's default cmake-build-debug is Debug, and
+    # at -O0 the audio thread underruns. -O2 keeps -g usable for stepping.
+    add_compile_options($<$<CONFIG:Debug>:-O2>)
 endif()
+
+# `ctest` runs the preset regression harness (see tools/validate.cpp).
+enable_testing()
 
 # SFML's package config only exports Debug and Release. Without these maps,
 # RelWithDebInfo/MinSizeRel silently fall back to the Debug import, which links
@@ -19,8 +26,9 @@ endif()
 set(CMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO Release "")
 set(CMAKE_MAP_IMPORTED_CONFIG_MINSIZEREL Release "")
 
-# Windows vendors prebuilt SFML in deps/SFML; macOS/Linux build their own
-# into deps/SFML-macos (see README) since no matching prebuilt is vendored.
+# Prebuilt SFML is vendored for Windows in deps/SFML and for Apple Silicon in
+# deps/SFML-macos. An Intel Mac or Linux installs its own build there, or
+# passes SFML_DIR (see README).
 if(WIN32)
     set(SFML_LOCAL_HINT "deps/SFML/lib/cmake/SFML")
 else()
@@ -67,3 +75,8 @@ if(WIN32)
             $<TARGET_RUNTIME_DLLS:Enginio2D> $<TARGET_FILE_DIR:Enginio2D>
             COMMAND_EXPAND_LISTS)
 endif()
+
+add_test(NAME preset_regression
+        COMMAND enginio_validate
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+set_tests_properties(preset_regression PROPERTIES TIMEOUT 1800)

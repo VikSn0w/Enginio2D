@@ -63,6 +63,11 @@ struct Measurement {
 struct DriveResult {
     double topKph      = 0.0;   // reached within the run
     double to100s      = 0.0;   // 0 if it never got there
+    // The same car launched the way a driver going for a time would: revs
+    // held, clutch out quickly, throttle eased when the tyres let go. The
+    // part-throttle launch above is a fair test that the car drives; this one
+    // is the number to set against a published 0-100.
+    double launch100s  = 0.0;
     double peakSlip    = 0.0;   // 0 = gripping throughout, 1 = spinning
     double spinFraction= 0.0;   // share of the run spent past the grip peak
     int    gearReached = 0;
@@ -106,6 +111,7 @@ DriveResult drive(const sim::EngineDesign& d) {
         e.drivetrain().setGear(1);
 
         double shiftTimer = -1.0;    // >= 0 while a gear change is under way
+        bool wheelieLift = false;
         long   slipSamples = 0, spinSamples = 0;
         const int total = static_cast<int>(12.0 * 44100);
         for (int s = 0; s < total; ++s) {
@@ -124,8 +130,16 @@ DriveResult drive(const sim::EngineDesign& d) {
                 e.setThrottle(0.2);
             } else {
                 // Feed the clutch out over the first second, as a launch is.
+                // On a bike, shut it when the front comes up, as anyone riding
+                // one would; left open, a wheelie goes over backwards.
                 pedal = std::max(0.0, 1.0 - t / 1.0);
-                e.setThrottle(0.85);
+                const float pitch = e.snapshot().pitchDeg;
+                if (pitch > 6.0f) wheelieLift = true;
+                else if (pitch < 2.0f) wheelieLift = false;
+                e.setThrottle(wheelieLift ? 0.15 : 0.85);
+                // A slipping clutch passes its full capacity whatever the
+                // throttle says, so the clutch comes in too.
+                if (wheelieLift) pedal = std::max(pedal, 0.6);
                 if (rpm > d.redline * 0.94 &&
                     e.drivetrain().gear() < e.drivetrain().gearCount())
                     shiftTimer = 0.0;
@@ -149,6 +163,74 @@ DriveResult drive(const sim::EngineDesign& d) {
         }
         r.spinFraction = slipSamples ? static_cast<double>(spinSamples) / slipSamples : 0.0;
         r.launched = r.topKph > 30.0 && !r.stalledOnLaunch;
+    }
+
+    // ---- Launched for a time ------------------------------------------------
+    {
+        sim::Engine e(p);
+        e.warmUp();
+        e.drivetrain().setParams(sim::drivetrainFromDesign(d));
+        crank(e);
+        e.drivetrain().setClutchPedal(1.0);
+        for (int s = 0; s < static_cast<int>(0.4 * 44100); ++s) e.advance(kDt);
+        e.drivetrain().setGear(1);
+
+        // Bring the engine up to launch speed and hold it there on the pedal.
+        // Half the redline is where a turbo is making boost and a big engine
+        // is near its torque peak without simply lighting the tyres up.
+        const double launchRpm = d.redline * 0.5;
+        for (int s = 0; s < static_cast<int>(2.5 * 44100); ++s) {
+            e.setThrottle(e.rpm() < launchRpm ? 1.0 : 0.0);
+            e.advance(kDt);
+        }
+
+        double shiftTimer = -1.0, throttle = 1.0, pedal = 1.0, lastShift = -1.0;
+        bool pitchHigh = false;
+        const int total = static_cast<int>(15.0 * 44100);
+        for (int s = 0; s < total && r.launch100s == 0.0; ++s) {
+            const double t = s * kDt;
+            if (shiftTimer >= 0.0) {
+                const double was = shiftTimer;
+                shiftTimer += kDt;
+                pedal = shiftTimer < 0.12 ? 1.0
+                                          : std::max(0.0, 1.0 - (shiftTimer - 0.12) / 0.15);
+                if (was < 0.10 && shiftTimer >= 0.10)
+                    e.drivetrain().setGear(e.drivetrain().gear() + 1);
+                if (pedal <= 0.0) { shiftTimer = -1.0; lastShift = t; }
+                e.setThrottle(0.0);   // off the throttle across the change
+            } else {
+                pedal = std::max(0.0, 1.0 - t / 0.5);
+                e.setThrottle(throttle);
+                if (pitchHigh) pedal = std::max(pedal, 0.6);
+                // Only once the clutch is home: a slipping clutch lets the
+                // engine reach the redline with the car barely moving.
+                // and not straight after a change, before the revs have come
+                // down to the new gear.
+                if (pedal <= 0.0 && (lastShift < 0.0 || t - lastShift > 0.4) &&
+                    e.rpm() > d.redline * 0.96 &&
+                    e.drivetrain().gear() < e.drivetrain().gearCount())
+                    shiftTimer = 0.0;
+            }
+            e.drivetrain().setClutchPedal(pedal);
+            e.advance(kDt);
+
+            if (s % 64 == 0) {
+                const sim::Snapshot snap = e.snapshot();
+                // A driver feeds the throttle against the grip: back off past
+                // the slip peak, give it back once the tyre hooks up again.
+                // At human speed: this runs every 1.45 ms, so about 0.1 s to
+                // come off and 0.3 s to go back in.
+                // And against the front lifting: a bike's limit off the line
+                // is usually the wheelie, not the tyre.
+                const bool tooMuch = snap.wheelSlip > 0.25f || snap.pitchDeg > 8.0f;
+                if (snap.pitchDeg > 10.0f) pitchHigh = true;
+                else if (snap.pitchDeg < 3.0f) pitchHigh = false;
+                throttle = tooMuch ? std::max(0.3, throttle - 0.01)
+                                   : std::min(1.0, throttle + 0.005);
+                if (snap.speedKph >= 100.0) r.launch100s = t;
+                if (snap.stalled) break;
+            }
+        }
     }
 
     // ---- Drop the clutch at idle with no throttle ---------------------------
@@ -217,7 +299,10 @@ Measurement measure(const sim::EngineDesign& d) {
         if (nm > m.peakNm) { m.peakNm = nm; m.peakNmRpm = rpm; }
     }
 
+    // Warm, as the dyno is: a cold engine runs a fast idle on purpose, and the
+    // baseline is the settled one.
     sim::Engine e2(p);
+    e2.warmUp();
     e2.drivetrain().setParams(sim::drivetrainFromDesign(d));
     e2.setThrottle(0.0);
     e2.setStarter(true);
@@ -358,6 +443,11 @@ int main(int argc, char** argv) {
 
     if (update) {
         std::ofstream out(path);
+        if (!out) {
+            std::printf("\ncannot write %s - run from a build directory inside the source tree\n",
+                        path.c_str());
+            return 1;
+        }
         out << "# Recorded behaviour of every preset. Regenerate with\n"
                "#   enginio_validate --update\n"
                "# after a change you believe is an improvement, and put the diff in\n"
@@ -378,13 +468,14 @@ int main(int argc, char** argv) {
     // No baselines for these. A launch is a closed loop around a simulated
     // driver, so the useful assertion is not that the number matches yesterday
     // but that the thing works at all.
-    std::printf("\n%-32s %8s %8s %6s %7s %5s\n", "", "top kph", "0-100 s",
-                "slip", "spinning", "gear");
+    std::printf("\n%-32s %8s %8s %8s %6s %7s %5s\n", "", "top kph", "0-100 s",
+                "launched", "slip", "spinning", "gear");
     for (const auto& entry : drives) {
         const DriveResult& r = entry.second;
-        std::printf("%-32s %8.0f %8s %5.0f%% %6.0f%% %5d   ",
+        std::printf("%-32s %8.0f %8s %8s %5.0f%% %6.0f%% %5d   ",
                     entry.first.c_str(), r.topKph,
                     r.to100s > 0.0 ? fmt("%.1f", r.to100s).c_str() : "-",
+                    r.launch100s > 0.0 ? fmt("%.1f", r.launch100s).c_str() : "-",
                     r.peakSlip * 100.0, r.spinFraction * 100.0, r.gearReached);
         std::string bad;
         if (!r.launched)    bad += r.stalledOnLaunch ? " stalled-on-launch" : " never-moved";

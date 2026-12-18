@@ -6,6 +6,9 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
 
 namespace audio {
 namespace {
@@ -132,6 +135,8 @@ void Synth::init(const sim::EngineParams& p, float sampleRate) {
     m_whirrFilter.set(1800.0f, 0.8f, sampleRate);
     m_thumpFilter.set(thump, 1.1f, sampleRate);
     m_knockFilter.set(5600.0f, 3.0f, sampleRate);
+    m_grindFilter.set(2900.0f, 5.0f, sampleRate);
+    m_sampleRate = sampleRate;
     m_intakeVoice.set(900.0f, 0.9f, sampleRate);
 
     m_muffler1 = m_muffler2 = m_radPrev = 0.0f;
@@ -224,6 +229,16 @@ void Synth::step(const sim::Engine& engine, float gain, float& left, float& righ
     const float thump  = m_thumpFilter.band(m_combustionBurst.tick(n));
     const float det    = m_knockFilter.band(m_knockBurst.tick(n));
     const float whirr  = m_whirrFilter.band(n) * 0.012f * speedFactor;
+    // A refused change: dog teeth skating over each other, a bright metallic
+    // rasp chopped at the rate the teeth pass, which follows the shaft speed.
+    float grind = 0.0f;
+    if (const float g = static_cast<float>(engine.drivetrain().grind()); g > 0.0f) {
+        const float toothHz = std::max(rpm, 600.0f) / 60.0f * 7.0f;
+        m_grindPhase += toothHz / m_sampleRate;
+        if (m_grindPhase >= 1.0f) m_grindPhase -= 1.0f;
+        const float chop = m_grindPhase < 0.35f ? 1.0f : 0.25f;
+        grind = m_grindFilter.band(n) * chop * g * g;
+    }
 
     // ---- Level --------------------------------------------------------------
     // Collector pulses really are ~50x stronger at full load than at idle. Left
@@ -249,7 +264,7 @@ void Synth::step(const sim::Engine& engine, float gain, float& left, float& righ
     body = saturate(dc);
 
     const float mono = body + valves * 0.10f + thump * 0.17f + det * 0.22f +
-                       whirr * 0.35f + intake * 0.10f;
+                       whirr * 0.35f + intake * 0.10f + grind * 0.55f;
 
     // ---- Stereo -------------------------------------------------------------
     // The tailpipe is behind and to one side, the intake ahead of the other
@@ -344,11 +359,16 @@ void EngineSound::produceChunk() {
     m_engine.drivetrain().setClutchPedal(m_clutchCmd.load(std::memory_order_relaxed));
     // The pedal has to be applied before the lever moves: whether the gearbox
     // will accept a change is decided by where the clutch is at that moment.
-    const int gearReq = m_gearRequest.exchange(-1, std::memory_order_relaxed);
-    if (gearReq >= 0) m_engine.drivetrain().setGear(gearReq);
+    const int gearReq = m_gearRequest.exchange(kNoGearRequest, std::memory_order_relaxed);
+    if (gearReq != kNoGearRequest) m_engine.drivetrain().setGear(gearReq);
     const int shift = m_shiftDelta.exchange(0, std::memory_order_relaxed);
-    if (shift != 0)
-        m_engine.drivetrain().setGear(m_engine.drivetrain().gear() + shift);
+    if (shift != 0) {
+        // From the gear a clutchless change is waiting for, if there is one:
+        // otherwise a second tap during the wait would count up from neutral.
+        const sim::Drivetrain& dt0 = m_engine.drivetrain();
+        const int from = dt0.pendingGear() != 0 ? dt0.pendingGear() : dt0.gear();
+        m_engine.drivetrain().setGear(from + shift);
+    }
 
     const float gain = m_gain.load(std::memory_order_relaxed);
     std::size_t head = m_scopeHead.load(std::memory_order_relaxed);
@@ -372,6 +392,21 @@ void EngineSound::produceChunk() {
     }
 
     m_scopeHead.store(head, std::memory_order_release);
+
+    if (m_recording.load(std::memory_order_relaxed)) {
+        // Ten minutes is about a hundred megabytes at 48 kHz; past that the
+        // take simply stops growing rather than eating memory without limit.
+        const std::uint64_t cap = static_cast<std::uint64_t>(m_sampleRate) * 600;
+        std::lock_guard<std::mutex> lock(m_recMutex);
+        if (m_recFrames.load(std::memory_order_relaxed) < cap) {
+            for (std::size_t f = 0; f < kChunk; ++f) {
+                const std::size_t idx = (base + f) % ringFrames;
+                m_rec.push_back(m_ring[idx * 2 + 0]);
+                m_rec.push_back(m_ring[idx * 2 + 1]);
+            }
+            m_recFrames.fetch_add(kChunk, std::memory_order_relaxed);
+        }
+    }
 
     const int spare = 1 - m_snapIndex.load(std::memory_order_relaxed);
     m_snap[spare] = m_engine.snapshot();
@@ -417,6 +452,57 @@ bool EngineSound::onGetData(Chunk& chunk) {
 
 sim::Snapshot EngineSound::snapshot() const {
     return m_snap[m_snapIndex.load(std::memory_order_acquire)];
+}
+
+void EngineSound::startRecording() {
+    std::lock_guard<std::mutex> lock(m_recMutex);
+    m_rec.clear();
+    m_rec.reserve(static_cast<std::size_t>(m_sampleRate) * 2 * 60);
+    m_recFrames.store(0, std::memory_order_relaxed);
+    m_recording.store(true, std::memory_order_relaxed);
+}
+
+namespace {
+void put16(std::ofstream& f, std::uint16_t v) {
+    const char b[2] = {static_cast<char>(v & 0xFF), static_cast<char>(v >> 8)};
+    f.write(b, 2);
+}
+void put32(std::ofstream& f, std::uint32_t v) {
+    put16(f, static_cast<std::uint16_t>(v & 0xFFFF));
+    put16(f, static_cast<std::uint16_t>(v >> 16));
+}
+} // namespace
+
+std::string EngineSound::stopRecording(const std::string& dir, const std::string& stem) {
+    m_recording.store(false, std::memory_order_relaxed);
+    std::vector<std::int16_t> take;
+    {
+        std::lock_guard<std::mutex> lock(m_recMutex);
+        take.swap(m_rec);
+    }
+    if (take.empty()) return {};
+
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    char stamp[32];
+    const std::time_t now = std::time(nullptr);
+    std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", std::localtime(&now));
+    const std::string path = dir + "/" + stem + "-" + stamp + ".wav";
+
+    std::ofstream f(path, std::ios::binary);
+    if (!f) return {};
+    const std::uint32_t dataBytes = static_cast<std::uint32_t>(take.size() * 2);
+    f.write("RIFF", 4); put32(f, 36 + dataBytes); f.write("WAVE", 4);
+    f.write("fmt ", 4); put32(f, 16);
+    put16(f, 1);                         // PCM
+    put16(f, 2);                         // stereo
+    put32(f, m_sampleRate);
+    put32(f, m_sampleRate * 4);          // byte rate
+    put16(f, 4);                         // block align
+    put16(f, 16);                        // bits per sample
+    f.write("data", 4); put32(f, dataBytes);
+    for (std::int16_t v : take) put16(f, static_cast<std::uint16_t>(v));
+    return f ? path : std::string();
 }
 
 } // namespace audio

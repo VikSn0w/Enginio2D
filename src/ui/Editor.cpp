@@ -100,6 +100,23 @@ EditorResult Editor::draw(Ui& ui, sim::EngineDesign& d, sim::Dyno& dyno,
 
     // Starting a sweep joins any run already in flight, which would stall the
     // interface for as long as that sweep had left to go.
+    {
+        const bool hasRef = !m_ref.empty();
+        if (ui.button(hasRef ? tr(Str::ClearReference) : tr(Str::SetReference),
+                      774.0f, 22.0f, 84.0f, 28.0f, hasRef)) {
+            if (hasRef) {
+                m_ref.clear();
+            } else if (dyno.hasResult() && !dyno.running() && !dyno.hasMap()) {
+                for (int i = 0; i < dyno.count(); ++i) m_ref.push_back(dyno.point(i));
+                m_refLabel = dyno.label();
+                m_refKw = dyno.peakPowerKw();
+                m_refNm = dyno.peakTorqueNm();
+                status(tr(Str::ReferenceKept) + m_refLabel);
+            } else {
+                status(tr(Str::RunDynoFirst));
+            }
+        }
+    }
     if (ui.button(tr(Str::PartLoad), 866.0f, 22.0f, 84.0f, 28.0f, dyno.running()) &&
         !dyno.running()) {
         dyno.startMap(sim::paramsFromDesign(d));
@@ -334,7 +351,10 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
         touch(ui.slider(tr(Str::ExhaustCentreline), d.exhaustCentre, 80.0, 135.0,
                         "%.1f deg BTDC", 0.5));
         touch(ui.toggle(tr(Str::VariableCamTiming), d.vvt));
-        if (d.vvt) touch(ui.slider(tr(Str::PhaserRange), d.vvtRange, 0.0, 45.0, "%.0f deg", 1.0));
+        if (d.vvt) {
+            touch(ui.slider(tr(Str::PhaserRange), d.vvtRange, 0.0, 45.0, "%.0f deg", 1.0));
+            touch(ui.choice(tr(Str::PhaserLock), d.vvtLock, sim::phaserLockNames(), 3));
+        }
 
         ui.heading(tr(Str::Result));
         ui.readout(tr(Str::ValveHeads), fmt("%.1f", sum.intakeValveMm) +
@@ -501,6 +521,7 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
                             "%.3f : 1", 0.01));
         }
         touch(ui.slider(tr(Str::FinalDrive), d.finalDrive, 1.50, 7.00, "%.2f : 1", 0.05));
+        touch(ui.toggle(tr(Str::ReverseGear), d.reverseGear));
         endA = ui.cursorY();
 
         ui.column(kColB, top, kColW);
@@ -511,6 +532,7 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
         touch(ui.slider(tr(Str::TyreGrip), d.tyreGrip, 0.30, 2.20, "%.2f", 0.01));
         touch(ui.slider(tr(Str::WeightOnDrivenWheels), d.driveShare, 0.15, 1.00, "%.0f %%", 0.01));
         touch(ui.toggle(tr(Str::RearWheelDrive), d.driveRear));
+        touch(ui.toggle(tr(Str::WheelieControl), d.wheelieControl));
         touch(ui.slider(tr(Str::CgHeightWheelbase), d.cgHeightRatio, 0.0, 0.60, "%.2f", 0.01));
         ui.note(tr(Str::NoteHowMuchWeight));
         ui.note(tr(Str::NoteZeroDisables));
@@ -885,6 +907,13 @@ void Editor::dynoChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float
         maxT = std::max(maxT, dyno.point(i).torque);
         maxP = std::max(maxP, dyno.point(i).power);
     }
+    // The reference shares the axes, so both curves read off the same scale.
+    for (const sim::DynoPoint& p : m_ref) {
+        rpmLo = std::min(rpmLo, p.rpm);
+        rpmHi = std::max(rpmHi, p.rpm);
+        maxT = std::max(maxT, p.torque);
+        maxP = std::max(maxP, p.power);
+    }
     maxT *= 1.18f; maxP *= 1.18f;
     if (rpmHi <= rpmLo) rpmHi = rpmLo + 1.0f;
 
@@ -906,10 +935,10 @@ void Editor::dynoChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float
 
     // Torque in the accent colour, power in the intake blue, each against its
     // own scale - so the axis labels on either side are the ones that matter.
-    auto curve = [&](bool power, sf::Color col) {
+    auto curveOf = [&](int count, auto pointAt, bool power, sf::Color col) {
         sf::VertexArray v(sf::PrimitiveType::LineStrip);
-        for (int i = 0; i < n; ++i) {
-            const sim::DynoPoint p = dyno.point(i);
+        for (int i = 0; i < count; ++i) {
+            const sim::DynoPoint p = pointAt(i);
             const float val = power ? p.power / maxP : p.torque / maxT;
             sf::Vertex vert;
             vert.position = {px(p.rpm), yb - (yb - yt) * std::clamp(val, 0.0f, 1.0f)};
@@ -918,7 +947,19 @@ void Editor::dynoChart(Ui& ui, sim::Dyno& dyno, float x, float y, float w, float
         }
         ui.vertices(v);
     };
+    auto curve = [&](bool power, sf::Color col) {
+        curveOf(n, [&](int i) { return dyno.point(i); }, power, col);
+    };
     ui.line({x0, yb}, {x1, yb}, pal.line);
+    if (!m_ref.empty()) {
+        // Underneath and faded, so the pull being judged stays the one in front.
+        auto faded = [](sf::Color c) { c.a = 95; return c; };
+        const int rn = static_cast<int>(m_ref.size());
+        curveOf(rn, [&](int i) { return m_ref[static_cast<std::size_t>(i)]; }, false, faded(pal.accent));
+        curveOf(rn, [&](int i) { return m_ref[static_cast<std::size_t>(i)]; }, true, faded(pal.intake));
+        ui.text(std::string(tr(Str::ReferenceShort)) + ": " + m_refLabel,
+                x0 + 4.0f, yt, 10, pal.dim);
+    }
     curve(false, pal.accent);
     curve(true, pal.intake);
 
@@ -1036,10 +1077,15 @@ void Editor::sidebar(Ui& ui, const sim::EngineDesign& d, const sim::DesignSummar
     dynoChart(ui, dyno, x, kSide.position.y + 34.0f, w, 208.0f);
 
     ui.column(x, kSide.position.y + 250.0f, w);
+    // Against the reference, when there is one: the difference is the number
+    // a change is actually judged on.
+    const bool cmp = !m_ref.empty() && dyno.hasResult() && !dyno.hasMap();
     ui.readout(tr(Str::PeakPower), fmt("%.1f kW", dyno.peakPowerKw()) +
-                             fmt(" (%.0f hp)", dyno.peakPowerKw() * 1.34102) +
+                             (cmp ? fmt(" (%+.1f)", dyno.peakPowerKw() - m_refKw)
+                                  : fmt(" (%.0f hp)", dyno.peakPowerKw() * 1.34102)) +
                              fmt(" at %.0f", dyno.peakPowerRpm()), pal.intake);
     ui.readout(tr(Str::PeakTorque), fmt("%.1f N m", dyno.peakTorqueNm()) +
+                              (cmp ? fmt(" (%+.1f)", dyno.peakTorqueNm() - m_refNm) : std::string()) +
                               fmt(" at %.0f rpm", dyno.peakTorqueRpm()), pal.accent);
     ui.readout(tr(Str::SpecificOutput),
                sum.displacementL > 0.01

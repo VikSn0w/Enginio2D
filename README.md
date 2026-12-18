@@ -24,8 +24,23 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build 
 (Windows PowerShell 5.1 has no `&&` — separate the commands with `;` or run them
 one at a time.)
 
-The physics runs at the audio sample rate, so Debug builds compile with `/O2`
-too — an unoptimised build will not keep up with the audio thread.
+### macOS and Linux
+
+On macOS (Apple Silicon) SFML 3.1 is vendored in `deps/SFML-macos` as arm64
+dylibs, and CMake finds it there by default, so CLion only needs the folder
+opened. The executable links them through its rpath; nothing is copied. An
+Intel Mac or Linux needs its own SFML 3.1 build: install it into
+`deps/SFML-macos`, or pass `-DSFML_DIR=<prefix>/lib/cmake/SFML`.
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build
+```
+
+The physics runs at the audio sample rate, so Debug builds are optimised too
+(`/O2` with MSVC, `-O2` with clang and gcc): an unoptimised build will not keep
+up with the audio thread. CLion's default `cmake-build-debug` is a Debug build,
+so this matters there. At `-O0` the regression harness alone takes about five
+times as long.
 
 ## Controls
 
@@ -38,8 +53,10 @@ too — an unoptimised build will not keep up with the audio thread.
 | `S` | starter motor |
 | `Q` / `E` | shift down / up |
 | `0`-`8`, `N` | select gear directly (0 or N is neutral) |
+| `-` | reverse (or `Q` from neutral) - only at a standstill |
 | `I` | ignition on/off |
 | `L` | hold for slow motion (crank and exhaust note both slow down together) |
+| `R` | start / stop recording the sound to `recordings/*.wav` |
 | `F11` | fullscreen |
 | `Esc` | quit |
 
@@ -51,6 +68,13 @@ throttle. Let it home at idle against a stationary car and the engine stalls,
 which is the correct answer. Drop it at 6000 rpm and the tyres go instead.
 The gearbox will not accept a gear until the pedal is far enough down to free
 the gearset — the **GRIND** lamp says that is what just happened.
+
+Or shift **without the clutch**, the way a racer or a motorcyclist does. The
+lever can be preloaded at any time; the gear comes out the moment the torque
+through it passes zero (lift off, or hit the limiter), and the new one drops in
+once the engine is within about 250 rpm of the speed it will ask for. Upshifts
+look after themselves as the revs fall; a downshift needs a blip of throttle to
+bring them up. Miss, and it grinds - audibly - and leaves you in neutral.
 
 ### Controllers
 
@@ -90,8 +114,8 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Head & valves** — OHV, SOHC, DOHC, desmodromic or pneumatic; one to three
   intake and exhaust valves; valve material; head diameters and lift ratio;
   cam duration and centreline for each; profile aggressiveness; port work; and
-  a cam phaser. It reports LSA, overlap, IVO/IVC/EVO/EVC and the speed at which
-  the valves stop following the cam.
+  a cam phaser, with where it locks at idle. It reports LSA, overlap,
+  IVO/IVC/EVO/EVC and the speed at which the valves stop following the cam.
 - **Fuel & spark** — twelve fuels, spark maps, burn duration, ignition delay,
   lambda at light and full load, knock control, redline and idle speed.
 - **Fuel & spark** also carries the **fuelling system**: a carburettor meters on
@@ -121,9 +145,12 @@ Ten tabs, grouped the way an engine is actually specified:
 - **Appearance** — theme, accent hue, block and cam-cover colour, and which
   views to show. These apply instantly and never rebuild the engine.
 
-Thirteen **presets** ship with it, from a stock 2.0 four to a crossplane V8, a
-600cc superbike, a blown methanol drag motor, a turbo diesel, a 45-degree
-V-twin, a 1993 Ducati Monster 900 and a hydrogen six.
+Twenty-two **presets** ship with it. Twelve are generic engines: a stock 2.0
+four, a crossplane V8, a 600cc superbike, a blown methanol drag motor, a turbo
+diesel, a 45-degree V-twin, a hydrogen six and so on. The other ten are real
+machines tuned against published figures: the Ducati Monster 900, S4R and
+S4RS, a Fiat Cinquecento Sporting and Panda 100HP, the Ferrari F40 and Enzo,
+a 997 Porsche 911 Carrera, a 2022 Yamaha MT-10 and a 2018 Ducati Panigale V4.
 
 They are **files, not code**: `presets/*.json`, read at startup in filename
 order, which is why they are numbered. Edit one in a text editor, drop a new one
@@ -134,6 +161,17 @@ the editor says which it is using. Regenerate the files from that table with
 ```
 build\enginio_validate.exe --export-presets presets
 ```
+
+**Assignments** opens `exercises/*.json`: a starting preset, a set of fields
+that may not be touched, and targets the dyno or the design summary has to
+meet. Seven ship, roughly in order of difficulty: more low-end torque, fix the
+cruiser's valve float, move the 2.0's power peak up, cut the flat-plane V8's
+overlap without losing its power, 80 kW from the Panda without a turbo, more
+torque from the diesel at the same boost, and 60 kW a litre from the
+Cinquecento. Each one is checked to fail from its start and to have at least
+one solution. The metrics an objective can name are the dyno peaks,
+`specificOutput` (kW per litre) and everything in the design summary, such as
+`overlap`, `lsa` or `valveFloatRpm`.
 
 A design is one flat JSON object, one field per line, so it reads, diffs and
 hand-edits cleanly and anything else can generate one:
@@ -180,21 +218,68 @@ to. What the presets produce:
 
 | Preset | Peak power | Peak torque |
 | --- | --- | --- |
-| Stock 2.0 inline-4 | 92 kW at 5800 | 200 N m at 3100 |
-| Turbo 2.0 inline-4 | 198 kW at 5800 | 419 N m at 3000 |
-| Crossplane 5.0 V8 | 238 kW at 5900 | 505 N m at 3300 |
-| Flat-plane 4.5 V8 | 314 kW at 8000 | 445 N m at 3000 |
-| Race 6.0 V12 | 423 kW at 7800 | 568 N m at 3000 |
-| Blown methanol 7.0 V8 | 616 kW at 5100 | 1497 N m at 2000 |
-| 3.0 inline-6 turbo diesel | 191 kW at 4600 | 466 N m at 1400 |
-| 600cc inline-4 superbike | 76 kW at 13600 | 61 N m at 9700 |
-| 45 degree V-twin cruiser | 40 kW at 3000 | 158 N m at 1400 |
-| Ducati Monster 900 (1993) | 52 kW at 7100 | 77 N m at 5400 |
+| Stock 2.0 inline-4 | 99 kW at 5400 | 196 N m at 3600 |
+| Turbo 2.0 inline-4 | 201 kW at 5400 | 420 N m at 3000 |
+| Crossplane 5.0 V8 | 248 kW at 5500 | 493 N m at 4200 |
+| Flat-plane 4.5 V8 | 313 kW at 8000 | 450 N m at 5500 |
+| Race 6.0 V12 | 421 kW at 7800 | 553 N m at 4100 |
+| Blown methanol 7.0 V8 | 604 kW at 4700 | 1484 N m at 2400 |
+| 3.0 inline-6 turbo diesel | 202 kW at 4600 | 471 N m at 2700 |
+| 600cc inline-4 superbike | 83 kW at 14500 | 63 N m at 10700 |
+| 45 degree V-twin cruiser | 40 kW at 3000 | 154 N m at 1400 |
+| Ducati Monster 900 (1993) | 55 kW at 7600 | 78 N m at 5800 |
+| Hydrogen 3.0 inline-6 | 259 kW at 6100 | 524 N m at 3300 |
 
+The real machines, against what their makers publish:
+
+| Preset | Simulated | Published |
+| --- | --- | --- |
+| Ducati Monster S4R (2004) | 83 kW at 10000*, 96 N m at 6600 | 83 kW at 8750, 96 N m at 7000 |
+| Ducati Monster S4RS (2006) | 98 kW at 9900, 105 N m at 7500 | 96 kW at 9500, 104 N m at 7500 |
+| Fiat Cinquecento Sporting (1997) | 40 kW at 4700, 89 N m at 2700 | 40 kW at 5000, 88 N m at 2750 |
+| Ferrari F40 (F120 A) | 395 kW at 7750, 572 N m at 4600 | 352 kW at 7000, 577 N m at 4000 |
+| Ferrari Enzo (F140 B) | 482 kW at 8200*, 609 N m at 6400 | 485 kW at 7800, 657 N m at 5500 |
+| Yamaha MT-10 (2022) | 123 kW at 11500, 113 N m at 8600 | 122 kW at 11500, 112 N m at 9000 |
+| Fiat Panda 100HP (2006) | 76 kW at 6500*, 123 N m at 3900 | 74 kW at 6000, 131 N m at 4500 |
+| Porsche 911 Carrera (997, 2005) | 242 kW at 7300*, 379 N m at 5100 | 239 kW at 6800, 370 N m at 4250 |
+| Ducati Panigale V4 (2018) | 161 kW at 14000*, 121 N m at 10500 | 157 kW at 13000, 124 N m at 10000 |
+
+\* The peak lands on the limiter: the curve is nearly flat across the top, so
+the dyno's coarse grid picks the last point. The published speed is where the
+maker's own curve tops out.
+
+All of these come out of the 1D pipe model (see *How it works*). The lumped
+runners it replaced lost far too much in the intake - a "viscous" term some
+eighteen times real wall friction - and the presets had been widened to make
+up for it: bigger primaries on the Ducatis, fatter tracts on the MT-10, longer
+cams on the Enzo. With physical losses those compensations overshot by 5-13%,
+so they went back to the original geometry (45 mm Ducati primaries, the MT-10's
+36 and 33 mm tracts, the Enzo's 236 and 240 degree cams). The S4RS keeps a
+longer airbox tract, and the Panigale and the 997 - both of which have
+variable-length intakes - got the longer setting of theirs.
+
+Power is now within 3% of the published figure on every naturally aspirated
+machine. Torque is within 3% on most; the Panda is 6% short and the Enzo 7%
+short with its peak at 6400 rpm instead of 5500 (the real engine phases both
+cams, this one only the intake). The **F40 is 12% over** on power with the
+right peak torque: its turbos hold their boost to the limiter here, where the
+real compressors run out of breath - see *Known gaps*.
+
+The newest three use published bore, stroke, compression and gear ratios (the
+Panda's final drive, 14/57, comes from owners rather than Fiat). The Panigale's
+crank is modelled as the generic odd-fire V4 (90-270-90-270); the real Twin
+Pulse fires 90-200-90-340. The 997's VarioCam
+phaser locks at mid travel at idle, which gives the steadiest idle of the
+three settings.
+The Enzo's phaser locks **retarded** at idle. Locked advanced, which is what
+every phaser did before the lock was a setting (and what older designs still
+get), an intake phaser idles at maximum overlap and follows every swing of the
+idle speed; on the Enzo's long cams that made it hunt between 500 and 1700
+rpm. Locked retarded it holds 1100-1400.
 The Ducati is the one preset built against a workshop manual rather than from
 general knowledge, and it is the one worth checking. The manual gives 55 kW
-(73.7 CV) at 7000 rpm; the preset makes 52 kW and peaks at 7100. Torque comes
-out at 77 N m against a published 76, peaking at 5400 where the real engine
+(73.7 CV) at 7000 rpm; the preset makes 55 kW and peaks at 7600. Torque comes
+out at 78 N m against a published 76, peaking at 5800 where the real engine
 peaks at 6000.
 
 The geometry is the manual's exactly: 92 x 68 mm, 9.2:1, 43 and 38 mm valves,
@@ -231,16 +316,28 @@ combustion products), integrated in crank angle:
   flow-bench data, choked below the critical pressure ratio. Both directions
   are modelled, so reversion and overlap backflow happen on their own. Cam
   profiles are baked into a 0.1 degree lift table when the engine is built.
-- **Runners** are inertances *and* waves. The lumped column - momentum plus a
-  small volume - carries the mass and gets steady flow right, but it has no
-  length in time, so nothing it does can depend on when a pulse arrives back.
-  A delay line alongside it carries exactly that: the port launches
-  `p+ = c mdot / A`, the far end returns it inverted a round trip `2L/c` later,
-  and what comes back is added to the runner pressure the valves see. That is
-  the whole of exhaust scavenging and most of intake ram, and it is why pipe
-  *length* moves the torque peak instead of merely changing a volume. Only the
-  transient part of the port flow is propagated - the lumped column already
-  holds the quasi-steady part, and propagating both counts it twice.
+- **Runners are pipes** — `src/sim/GasPipe.h`. Every intake runner and every
+  exhaust primary is solved as one-dimensional unsteady gas dynamics: the
+  Euler equations for a duct, on cells about 30 mm long, with an HLL flux and
+  MUSCL-Hancock reconstruction (second order, van Leer limiter), Darcy wall
+  friction plus the design's form loss, and convective heat loss to the
+  primary's wall. The gas is the cylinders' own variable-cv mixture, burned
+  fraction included, so reversion carries products up the intake and nothing
+  jumps in temperature at a port. Waves, their reflections off both ends,
+  their steepening and their decay all come out of the conservation laws, so
+  a pipe's length, diameter and temperature tune it on their own; there is no
+  reflection coefficient or wave strength to set.
+  The **valve is the pipe's boundary**, solved the way a 1D engine code does
+  it: a compressible orifice on one side, the pipe's incoming characteristic
+  (`p_f = p + rho c (u_f - u)`) on the other, and the face velocity found where
+  the two agree. Closed, that is a wall and reflects; open, the flow at the
+  port depends on the valve and the pipe and not on how big the first cell
+  is — which is what makes the result converge as the cells shrink (within
+  about 4% from 30 mm to 6 mm cells on the stock four). The far end opens into
+  the plenum or the collector through a pressure boundary, and everything that
+  crosses either end is booked to the volume on the other side.
+  The pipes take their own time step, set by the wave speed in them, rather
+  than the engine's, which is usually several times finer than they need.
 - **Combustion** as a Wiebe function (a = 5, m = 2) burning only the *fresh*
   part of the charge, with an ignition delay and a burn duration that
   lengthens with speed, with dilution, and with distance from the mixture that
@@ -339,6 +436,17 @@ load-dependent target. Cold oil costs power in the hydrodynamic friction term
 and pegs the pump on its relief valve; hot thin oil gives the power back and
 runs the pressure down. Start an engine cold and watch the friction fall.
 
+### Cold start
+
+The block - coolant and head, or fins on an air-cooled engine - has a
+temperature of its own that warms with the heat the engine rejects until the
+thermostat holds it, slowly at idle and quickly under load. A cold block is a
+cold chamber wall, so more of each charge's heat goes into the metal. The ECU
+reads it: it enriches the mixture (up to 20% on injection) because part of the
+fuel condenses on cold walls instead of burning, and it raises the idle by up
+to a quarter. A carburettor has a choke instead, cruder and richer (up to 30%),
+and the **CHOKE** lamp says it is on. Diesels need neither.
+
 ### Sound — `src/audio/EngineSound.cpp`
 
 The note is not sampled and not oscillator-based. The sim advances one step per
@@ -410,6 +518,24 @@ driven axle includes longitudinal **weight transfer**, which is why a
 rear-drive car hooks up harder the more it accelerates and a front-drive one
 runs out of grip doing the same thing.
 
+### Wheelies
+
+A rear-driven vehicle pitches about its rear contact patch. While the drive
+force times the height of the centre of mass is less than the weight times its
+distance ahead of the axle, the front stays down and that difference is just
+weight transfer. Once the drive force wins, the front lifts, the whole weight
+goes on the rear tyre and the front brake stops working; as it rises the centre
+of mass swings back over the axle until, at the balance point, nothing holds it
+down. Past that it goes over backwards: the vehicle stops dead, in neutral,
+and the **LOOPED** lamp says why. Close the throttle - and pull the clutch, since
+a slipping clutch passes its full capacity regardless - when **WHEELIE** lights.
+
+The motorcycle presets carry about half their weight on the rear with a rider
+aboard and a centre of mass half a wheelbase high, which puts the wheelie at
+about 1 g: reachable in first on anything sporty, as it is on the road. The
+2022 MT-10 has **wheelie control**, a design option that cuts the ignition
+while the front is up past eight degrees and lets it back in below four.
+
 ### Threading
 
 The physics runs on the audio thread, which owns the engine. The editor never
@@ -474,10 +600,23 @@ the car entirely, and the gearbox refuses a gear with the pedal up. Each is a
 way the clutch could be quietly not connected to anything while every gauge
 still read correctly.
 
+A second run, **launched**, is the one to compare with a published 0-100: revs
+held at half the redline, the clutch out in half a second, the throttle eased
+when the tyres let go and given back when they hook up, off the throttle across
+each change. The part-throttle run says the car drives; this one says how fast.
+A launch from idle at part throttle is especially unkind to a laggy turbo -
+the F40 takes 7.8 s that way and 5.4 s launched.
+
 ```
 build\enginio_validate.exe            check, and return non-zero if anything moved
 build\enginio_validate.exe --update   record current behaviour as the baseline
 ```
+
+It is also registered with CTest, so `ctest` in the build directory runs it.
+
+Idle *bands* move by a few rpm between compilers (MSVC against clang, say), so
+only the idle mean is checked. When adding presets, append their lines rather
+than regenerating the whole file, or the diff fills with that noise.
 
 This exists because almost everything here is a coupled feedback loop and a
 local-looking change is not: adding the runner wave model turned every engine
@@ -487,37 +626,26 @@ it is the clearest statement of what the change actually did.
 
 ## Known gaps
 
-- **Torque peaks too low, and runner length will not fix it.** Most presets
-  peak torque between 2800 and 3400 rpm where the real engines they name peak
-  nearer 4000-5000. Sweeping intake runner length from 110 to 400 mm moves the
-  torque peak not at all - the stock four peaks at 3440 rpm at every length -
-  while it does move the *power* peak substantially (5520 rpm at 300 mm, 6213
-  at 110 mm) and trades peak torque against it. So the peak is pinned by cam
-  timing and how volumetric efficiency falls with speed, not by the runners.
-  Fitting short runners to every preset would flatter the numbers at the cost
-  of describing engines that do not exist, so the presets keep realistic
-  lengths and this stays on the list.
-- The runner waves are a single reflection on a delay line, not a 1D gas
-  dynamics solver: they place the first echo correctly and get its sign right,
-  but they do not carry the higher harmonics, the entropy waves, or the
-  reflection off a second area change. The wave amplitude carries a calibration
-  factor for the same reason.
-- The gas dynamics run one exhaust collector regardless of layout; the split
-  into per-bank collectors exists only in the sound synthesis.
+- **No compressor map.** A turbo holds its boost target to the limiter, so a
+  turbo engine's torque does not fall away at the top the way a real one's
+  does when the compressor chokes. The F40 is the visible case: about 12% over
+  its published power, with the right peak torque.
+- Pipe junctions are lossless pressure boundaries into 0D plenum and
+  collector volumes; there is no multi-pipe junction model, so a pulse from
+  one primary reaches the others only through the collector's mean pressure.
+- **The pipes cost time.** A V12 at its limiter now runs about 2.6x real time
+  on one Apple Silicon core, against about 5x with the old lumped runners.
 - No blowby and no crevice volumes; Woschni carries a calibration multiplier to
   stand in for what those would remove, as does the knock induction time.
 - No dissociation at peak temperature, so the model slightly over-values a
   stoichiometric mixture against a rich one.
-- No thermal model of the block: wall temperature is a constant, so the oil
-  warms up but there is no cold-start enrichment.
 - The tyre model is longitudinal only, on one driven axle, with no relaxation
   length: there is no cornering, no individual wheels, and no differential.
-- Weight transfer uses a single CG-height-over-wheelbase number and never lifts
-  a wheel, so it cannot wheelie or nose-dive.
-- A refused gear change is silent apart from the lamp; there is no synchro
-  model, no throttle blip, and no way to shift without the clutch even when the
-  speeds do happen to match.
-- There is no reverse gear, and the car cannot roll backwards.
+- Weight transfer uses a single CG-height-over-wheelbase number, and the
+  wheelbase is a guess from the mass (1.45 m under 600 kg, 2.6 m above). It
+  lifts the front but never the rear: no stoppies, and no nose-dive.
+- Synchros are not modelled as such: with the clutch down any forward gear
+  goes in. Reverse, having none, needs the car stopped.
 - Only cylinder 1 is drawn in section; the others appear in the top view.
 - Applying an edit re-seeds the gas states at ambient, so the engine stumbles
   for a cycle or two before it settles.

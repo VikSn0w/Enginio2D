@@ -105,6 +105,7 @@ const char* const kEn[] = {
     "EXHAUST CENTRELINE",                     // ExhaustCentreline
     "VARIABLE CAM TIMING",                    // VariableCamTiming
     "PHASER RANGE",                           // PhaserRange
+    "PHASER LOCK AT IDLE",                    // PhaserLock
     "VALVE HEADS",                            // ValveHeads
     "MAX LIFT",                               // MaxLift
     "LOBE SEPARATION",                        // LobeSeparation
@@ -352,7 +353,7 @@ const char* const kEn[] = {
     "IGNITION ON",                            // IgnitionOn
     "IGNITION OFF",                           // IgnitionOff
     "W throttle   DOWN brake   C clutch   S starter   Q/E shift   "
-    "0-8 gear   I ignition   L slow-mo   TAB editor   ESC quit",  // ControlsHint
+    "0-8 gear   I ignition   L slow-mo   R record   TAB editor   ESC quit",  // ControlsHint
     "POWER",                                  // PhasePower
     "EXHAUST",                                // PhaseExhaust
     "INTAKE",                                 // PhaseIntake
@@ -412,6 +413,8 @@ const char* const kEn[] = {
     "Per-bank collectors", "Open individual pipes",  // Hdr*
     // ---- Muffler enum names ------------------------------------------------
     "Straight through", "Chambered", "Absorption", "Quiet OEM",  // Muf*
+    // ---- Phaser lock position names -----------------------------------------
+    "Advanced", "Mid", "Retarded",  // Lock*
     // ---- Theme enum names -------------------------------------------------
     "Graphite", "Midnight", "Slate", "Blueprint",  // Theme*
 
@@ -429,6 +432,28 @@ const char* const kEn[] = {
     "FAIL",                                    // Fail
     "target",                                  // Target
     "actual",                                  // Actual
+    "SET REF",                                 // SetReference
+    "CLEAR REF",                               // ClearReference
+    "Kept as reference: ",                     // ReferenceKept
+    "Run a dyno pull first",                   // RunDynoFirst
+    "REF",                                     // ReferenceShort
+    "REC",                                     // RecordingLabel
+    "Saved ",                                  // RecordingSaved
+    "Could not save the recording",            // RecordingFailed
+    "clutch it to change gear",                // GbGrind
+    "neutral",                                 // GbNeutral
+    "disengaged",                              // GbDisengaged
+    "slipping",                                // GbSlipping
+    "locked",                                  // GbLocked
+    " N m at the wheels",                      // GbAtWheels
+    "stop before selecting reverse",           // GbReverseMoving
+    "REVERSE GEAR",                            // ReverseGear
+    "WHEELIE",                                 // LampWheelie
+    "Pitch",                                   // PitchReadout
+    "LOOPED",                                  // LampLooped
+    "WHEELIE CONTROL",                         // WheelieControl
+    "Coolant / head",                          // CoolantTemp
+    "CHOKE",                                   // LampChoke
 };
 
 const char* const kIt[] = {
@@ -527,6 +552,7 @@ const char* const kIt[] = {
     "CENTRO SCARICO",                         // ExhaustCentreline
     "FASATURA VARIABILE",                     // VariableCamTiming
     "ESCURSIONE FASATORE",                    // PhaserRange
+    "BLOCCO FASATORE AL MINIMO",              // PhaserLock
     "TESTE VALVOLE",                          // ValveHeads
     "ALZATA MASSIMA",                         // MaxLift
     "INTERASSE CAMME",                        // LobeSeparation
@@ -774,7 +800,7 @@ const char* const kIt[] = {
     "ACCENSIONE ON",                          // IgnitionOn
     "ACCENSIONE OFF",                         // IgnitionOff
     "W acceleratore   GIU' freno   C frizione   S motorino   Q/E marcia   "
-    "0-8 marcia diretta   I accensione   L rallentatore   TAB editor   ESC esci",  // ControlsHint
+    "0-8 marcia diretta   I accensione   L rallenta   R registra   TAB editor   ESC esci",  // ControlsHint
     "SCOPPIO",                                // PhasePower
     "SCARICO",                                // PhaseExhaust
     "ASPIRAZIONE",                            // PhaseIntake
@@ -834,6 +860,8 @@ const char* const kIt[] = {
     "Collettori per bancata", "Tubi individuali aperti",  // Hdr*
     // ---- Muffler enum names ------------------------------------------------
     "Diretta", "A camere", "Ad assorbimento", "Silenziata di serie",  // Muf*
+    // ---- Phaser lock position names -----------------------------------------
+    "Anticipato", "Intermedio", "Ritardato",  // Lock*
     // ---- Theme enum names -------------------------------------------------
     "Grafite", "Notte", "Ardesia", "Cianografia",  // Theme*
 
@@ -851,6 +879,28 @@ const char* const kIt[] = {
     "NON SUPERATO",                            // Fail
     "obiettivo",                               // Target
     "attuale",                                 // Actual
+    "FISSA RIF.",                              // SetReference
+    "TOGLI RIF.",                              // ClearReference
+    "Tenuta come riferimento: ",               // ReferenceKept
+    "Prima fai una prova al banco",            // RunDynoFirst
+    "RIF",                                     // ReferenceShort
+    "REG",                                     // RecordingLabel
+    "Salvato ",                                // RecordingSaved
+    "Impossibile salvare la registrazione",    // RecordingFailed
+    "premi la frizione per cambiare",          // GbGrind
+    "folle",                                   // GbNeutral
+    "disinnestata",                            // GbDisengaged
+    "slitta",                                  // GbSlipping
+    "innestata",                               // GbLocked
+    " N m alle ruote",                         // GbAtWheels
+    "fermati prima di mettere la retro",       // GbReverseMoving
+    "RETROMARCIA",                             // ReverseGear
+    "IMPENNA",                                 // LampWheelie
+    "Beccheggio",                              // PitchReadout
+    "RIBALTA",                                 // LampLooped
+    "ANTI-IMPENNATA",                          // WheelieControl
+    "Refrigerante / testa",                    // CoolantTemp
+    "STARTER",                                 // LampChoke
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),

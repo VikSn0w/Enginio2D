@@ -1,0 +1,23 @@
+{
+  "format": "enginio2d-exercise",
+  "version": 1,
+  "title": "Panda hot hatch, no turbo",
+  "instructions": "The Panda 100HP makes 77 kW. Get 80 kW out of it with the same 1.4 litres, the same compression, no forced induction, the same fuel - and no cheating with the friction scale. Head, cams, induction, exhaust and redline are yours.",
+  "startPreset": "Fiat Panda 100HP (2006)",
+  "lockedFields": [
+    "bore",
+    "stroke",
+    "cylinders",
+    "compression",
+    "charger",
+    "fuel",
+    "frictionScale"
+  ],
+  "objectives": [
+    {
+      "metric": "peakPowerKw",
+      "op": ">=",
+      "value": 80
+    }
+  ]
+}
