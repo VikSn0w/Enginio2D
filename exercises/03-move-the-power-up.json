@@ -2,7 +2,7 @@
   "format": "enginio2d-exercise",
   "version": 1,
   "title": "Move the power peak up",
-  "instructions": "Stock makes about 92 kW at 5750 rpm and has another 1800 rpm of redline it barely uses. Get at least 99 kW, with the peak at 6200 rpm or higher, without changing the bore, stroke, cylinder count, compression or the redline itself. Think about when the intake valve closes, and how long the runner is.",
+  "instructions": "Stock makes about 101 kW at 6000 rpm and has another 1600 rpm of redline it barely uses. Get at least 104 kW, with the peak at 6200 rpm or higher, without changing the bore, stroke, cylinder count, compression or the redline itself. Think about when the intake valve closes, and how long the runner is.",
   "startPreset": "Stock 2.0 Inline-4",
   "lockedFields": [
     "bore",
@@ -15,7 +15,7 @@
     {
       "metric": "peakPowerKw",
       "op": ">=",
-      "value": 99
+      "value": 104
     },
     {
       "metric": "peakPowerRpm",

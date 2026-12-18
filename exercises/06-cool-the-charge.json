@@ -2,7 +2,7 @@
   "format": "enginio2d-exercise",
   "version": 1,
   "title": "Same boost, more torque",
-  "instructions": "The diesel makes about 466 N m. Get 480 N m or more without raising the boost pressure, or changing displacement or compression. The turbo already squeezes the air as hard as it is allowed to: what else decides how much air is in the cylinder at that pressure?",
+  "instructions": "The diesel makes about 470 N m. Get 480 N m or more without raising the boost pressure, or changing displacement or compression. The turbo already squeezes the air as hard as it is allowed to: what else decides how much air is in the cylinder at that pressure?",
   "startPreset": "3.0 Inline-6 turbo diesel",
   "lockedFields": [
     "bore",

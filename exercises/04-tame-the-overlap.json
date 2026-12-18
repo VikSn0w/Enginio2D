@@ -2,7 +2,7 @@
   "format": "enginio2d-exercise",
   "version": 1,
   "title": "Tame the overlap",
-  "instructions": "This flat-plane V8's cams overlap by 66 degrees: great at 8000 rpm, hopeless at idle and in traffic. Cut overlap to 30 degrees or less and keep at least 290 kW of its 314. Bore, stroke, cylinders, compression and redline stay as they are. Shorter durations alone will cost you power - look at where the cams are centred, and at what else in the induction can make it up.",
+  "instructions": "This flat-plane V8's cams overlap by 66 degrees: great at 8000 rpm, hopeless at idle and in traffic. Cut overlap to 30 degrees or less and keep at least 300 kW of its 315. Bore, stroke, cylinders, compression and redline stay as they are. Shorter durations alone will cost you power - look at where the cams are centred, and at what else in the induction can make it up.",
   "startPreset": "Flat-plane 4.5 V8",
   "lockedFields": [
     "bore",
@@ -20,7 +20,7 @@
     {
       "metric": "peakPowerKw",
       "op": ">=",
-      "value": 290
+      "value": 300
     }
   ]
 }

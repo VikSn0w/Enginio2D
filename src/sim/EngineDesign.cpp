@@ -531,9 +531,10 @@ EngineParams paramsFromDesign(const EngineDesign& din) {
     p.plenumVolume = d.plenumVolume * 1e-3;
     p.intakeRunner.length = d.runnerLength * 1e-3;
     p.intakeRunner.area   = kPi * 0.25 * (d.runnerDia * 1e-3) * (d.runnerDia * 1e-3);
-    p.intakeRunner.zeta   = 1.1;
-    // Wall friction per unit mass flow rises as the pipe gets narrower.
-    p.intakeRunner.viscous = 9.0e4 * (0.00110 / p.intakeRunner.area);
+    // A cast runner with a radiused entry: modest form loss, and the friction
+    // factor of a moderately rough pipe at these Reynolds numbers.
+    p.intakeRunner.zeta   = 0.6;
+    p.intakeRunner.darcy  = 0.025;
 
     // The idle bypass is a fraction of throttle area, so it has to be rescaled
     // whenever either the engine or the throttle body changes size - otherwise
@@ -576,7 +577,7 @@ EngineParams paramsFromDesign(const EngineDesign& din) {
     p.exhaustRunner.length = d.primaryLength * 1e-3 * kHeaderLenFor(d.header);
     p.exhaustRunner.area   = kPi * 0.25 * (d.primaryDia * 1e-3) * (d.primaryDia * 1e-3);
     p.exhaustRunner.zeta   = kHeaderZeta[hd];
-    p.exhaustRunner.viscous = 7.0e4 * (0.00090 / p.exhaustRunner.area);
+    p.exhaustRunner.darcy  = 0.030;
     p.collectorVolume = d.collectorVol * 1e-3 * kHeaderVol[hd];
     // Only a system that keeps the banks apart all the way to the tailpipe can
     // stop one bank's pulses reaching the other's ports. A four-into-one or a

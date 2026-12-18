@@ -443,6 +443,11 @@ int main(int argc, char** argv) {
 
     if (update) {
         std::ofstream out(path);
+        if (!out) {
+            std::printf("\ncannot write %s - run from a build directory inside the source tree\n",
+                        path.c_str());
+            return 1;
+        }
         out << "# Recorded behaviour of every preset. Regenerate with\n"
                "#   enginio_validate --update\n"
                "# after a change you believe is an improvement, and put the diff in\n"

@@ -1,6 +1,7 @@
 #pragma once
 #include "sim/Drivetrain.h"
-#include "sim/PressureWave.h"
+#include "sim/GasPipe.h"
+#include "sim/Thermo.h"
 
 #include <algorithm>
 #include <array>
@@ -12,45 +13,6 @@ namespace sim {
 
 // Everything downstream sizes its arrays off this, so a W16 fits.
 inline constexpr std::size_t kMaxCylinders = 16;
-
-// ---------------------------------------------------------------------------
-// Working fluid.
-//
-// The charge is a two-component mixture of unburned air/fuel and burned
-// products, each with a temperature-dependent specific heat. A constant-gamma
-// model overestimates peak pressure badly - gamma really falls from ~1.40 cold
-// to ~1.22 at flame temperature - so internal energy is integrated as
-//
-//     u(T) = a (T - T0) + b/2 (T - T0)^2 ,  cv(T) = a + b (T - T0)
-//
-// which inverts to a temperature in closed form.
-// ---------------------------------------------------------------------------
-struct Thermo {
-    static constexpr double R    = 287.0;    // J/(kg K)
-    static constexpr double T0   = 300.0;
-    static constexpr double pAmb = 101325.0; // Pa
-    static constexpr double tAmb = 293.0;    // K
-
-    // cv coefficients: unburned (air-like) and burned products.
-    static constexpr double cvU0 = 718.0, cvUk = 0.105;
-    static constexpr double cvB0 = 880.0, cvBk = 0.190;
-
-    // Used only by the compressible-flow function, which is barely sensitive
-    // to it.
-    static constexpr double gammaFlow = 1.35;
-
-    static double cvA(double y) { return cvU0 + (cvB0 - cvU0) * y; }
-    static double cvB(double y) { return cvUk + (cvBk - cvUk) * y; }
-
-    // Specific internal energy at T for a mixture with burned fraction y.
-    static double energy(double T, double y) {
-        const double x = T - T0;
-        return cvA(y) * x + 0.5 * cvB(y) * x * x;
-    }
-    // Inverse of energy(): temperature from specific internal energy.
-    static double temperature(double e, double y);
-    static double enthalpy(double T, double y) { return energy(T, y) + R * T; }
-};
 
 // Cycle angle convention used everywhere below: 0 deg = TDC firing,
 // 180 = BDC, 360 = TDC overlap, 540 = BDC, 720 = back to TDC firing.
@@ -74,14 +36,14 @@ struct ValveTiming {
 // can never disagree with the simulation.
 double valveLiftAt(const ValveTiming& v, double phaseDeg);
 
-// One gas column between a plenum and a port: an inertance (the mass of gas
-// that has to be accelerated) plus a small volume. With the cylinder these
-// form the resonator responsible for ram charging and exhaust scavenging.
+// One pipe between a plenum or collector and a port, solved as 1D unsteady gas
+// dynamics (see GasPipe.h). Its length and section are what tune it; the loss
+// terms are the ones a duct really has.
 struct RunnerSpec {
     double length;    // m
     double area;      // m^2, cross-section
-    double zeta;      // form-loss coefficient (bends, plenum entry)
-    double viscous;   // Pa per (kg/s), wall friction and thermal damping
+    double zeta;      // form-loss coefficient (bends, plenum entry), whole pipe
+    double darcy;     // Darcy friction factor of the wall
 };
 
 // ---------------------------------------------------------------------------
@@ -194,7 +156,7 @@ struct EngineParams {
     double idleBypassMin  = 0.0012; // fraction of throttle area, valve shut
     double idleBypassMax  = 0.0220; // fraction of throttle area, valve open
     double idleTargetRpm  = 850.0;
-    RunnerSpec intakeRunner { 0.30, 0.00110, 1.1, 9.0e4 };
+    RunnerSpec intakeRunner { 0.30, 0.00110, 0.6, 0.025 };
 
     // Forced induction. 0 none, 1 turbo, 2 roots blower, 3 centrifugal blower.
     int    charger        = 0;
@@ -207,21 +169,7 @@ struct EngineParams {
     double turbineRestrict= 1.00;   // multiplies exhaust outlet area (turbine backpressure)
 
     // Exhaust
-    RunnerSpec exhaustRunner{ 0.42, 0.00090, 1.5, 7.0e4 };
-    // How much of a pulse the far end of each runner sends back, and how much
-    // the pipe rounds it off on the way. Negative because a runner opens into
-    // something much larger at both ends, and an area expansion inverts a
-    // pulse: that inversion is why an exhaust primary scavenges rather than
-    // blows back.
-    double intakeReflect  = -0.70;
-    double exhaustReflect = -0.45;
-    double waveDamping    = 0.12;
-    // The plane-wave relation the line uses assumes the whole port area moves
-    // as one piston into a pipe that loses nothing. A real pulse disperses,
-    // rubs along the walls and spills at every area change, so it arrives back
-    // worth appreciably less than that. Without this the swing between a
-    // well and a badly chosen primary is about twice what a header really does.
-    double waveStrength   = 0.50;
+    RunnerSpec exhaustRunner{ 0.42, 0.00090, 1.0, 0.030 };
     double collectorVolume = 0.0016; // m^3
     // How many separate collectors the exhaust has. Banks that merge into one
     // pipe share a collector and can interfere with each other; banks with
@@ -262,28 +210,14 @@ struct Cylinder {
     double knockIntegral = 0.0;  // Livengood-Wu; 1.0 means the end gas lights
     double knockShock    = 0.0;  // decaying marker of a knock event, for audio
 
-    // Intake runner: momentum state plus a small volume at the port.
-    double intakeFlowRate  = 0.0; // kg/s in the runner column
-    double runnerMass      = 0.0;
-    double runnerEnergy    = 0.0;
-    double runnerBurned    = 0.0; // reversion carries products back up the port
-    double runnerPressure  = Thermo::pAmb;
-    double runnerTemp      = Thermo::tAmb;
-
-    // Exhaust runner.
-    double exhaustFlowRate  = 0.0; // kg/s in the runner column
-    double exRunnerMass     = 0.0;
-    double exRunnerEnergy   = 0.0;
-    double exRunnerBurned   = 0.0;
+    // The intake runner and the exhaust primary, each a 1D pipe. Reversion
+    // carries products back up the intake, and the pipe tracks them.
+    GasPipe intakePipe;
+    GasPipe exhaustPipe;
+    // Mean over each pipe, for the gauges and the sound.
+    double runnerPressure   = Thermo::pAmb;
     double exRunnerPressure = Thermo::pAmb;
     double exRunnerTemp     = Thermo::tAmb;
-
-    // The travelling wave in each runner, which is what makes pipe length a
-    // matter of timing rather than just of volume.
-    PressureWave intakeWave;
-    PressureWave exhaustWave;
-    double intakeWavePa  = 0.0;   // perturbation at the valve right now
-    double exhaustWavePa = 0.0;
     // The primary pipe is a radiator, and its own temperature is what decides
     // how much it takes out of the gas going past.
     double exWallTemp       = Thermo::tAmb;
