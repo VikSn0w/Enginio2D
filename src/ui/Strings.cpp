@@ -452,6 +452,8 @@ const char* const kEn[] = {
     "Pitch",                                   // PitchReadout
     "LOOPED",                                  // LampLooped
     "WHEELIE CONTROL",                         // WheelieControl
+    "Coolant / head",                          // CoolantTemp
+    "CHOKE",                                   // LampChoke
 };
 
 const char* const kIt[] = {
@@ -897,6 +899,8 @@ const char* const kIt[] = {
     "Beccheggio",                              // PitchReadout
     "RIBALTA",                                 // LampLooped
     "ANTI-IMPENNATA",                          // WheelieControl
+    "Refrigerante / testa",                    // CoolantTemp
+    "STARTER",                                 // LampChoke
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),

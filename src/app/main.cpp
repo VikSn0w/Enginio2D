@@ -806,7 +806,10 @@ void drawLamps(ui::Ui& u, const sim::Snapshot& s, const sim::EngineParams& p,
         {ui::tr(ui::Str::LampKnock), s.knock > 0.05f, pal.alert},
         {ui::tr(ui::Str::LampFloat), s.valveFloat > 0.02f, pal.alert},
         {ui::tr(ui::Str::LampOil),   s.oilPressure < 0.9f && s.rpm > 300.0f, pal.alert},
-        {ui::tr(ui::Str::LampCold),  s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
+        // Lit while the engine is being fed extra for being cold: a choke on a
+        // carburettor, enrichment on injection.
+        {ui::tr(p.fuelSystem == 0 ? ui::Str::LampChoke : ui::Str::LampCold),
+         s.coldEnrich > 0.15f || s.oilTemp < static_cast<float>(p.oilTempTarget) - 25.0f, pal.intake},
         {ui::tr(ui::Str::LampBoost), s.boost > 5.0f, pal.good},
         // Three things only a driver-operated clutch can produce: an engine
         // dragged to a stop, tyres turning faster than the road, and a lever
@@ -1111,6 +1114,8 @@ int main() {
         gui.readout(ui::tr(ui::Str::Bsfc), s.bsfc > 1.0f ? fmt("%.0f g/kWh", s.bsfc) : std::string("-"));
         gui.readout(ui::tr(ui::Str::Friction), fmt("%.2f bar", s.fmep));
         gui.readout(ui::tr(ui::Str::OilTemp), fmt("%.0f C", s.oilTemp - 273.15f));
+        gui.readout(ui::tr(ui::Str::CoolantTemp), fmt("%.0f C", s.blockTemp - 273.15f),
+                    s.coldEnrich > 0.3f ? palette.intake : palette.text);
         gui.readout(ui::tr(ui::Str::OilPressure), fmt("%.2f bar", s.oilPressure),
                     s.oilPressure < 0.9f && s.rpm > 300.0f ? palette.alert : palette.text);
         gui.readout(ui::tr(ui::Str::ValveFloat), fmt("%.0f %%", s.valveFloat * 100.0f),

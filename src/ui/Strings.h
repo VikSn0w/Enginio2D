@@ -180,6 +180,8 @@ enum class Str {
     PitchReadout,
     LampLooped,
     WheelieControl,
+    CoolantTemp,
+    LampChoke,
     Count
 };
 

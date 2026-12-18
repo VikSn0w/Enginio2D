@@ -299,7 +299,10 @@ Measurement measure(const sim::EngineDesign& d) {
         if (nm > m.peakNm) { m.peakNm = nm; m.peakNmRpm = rpm; }
     }
 
+    // Warm, as the dyno is: a cold engine runs a fast idle on purpose, and the
+    // baseline is the settled one.
     sim::Engine e2(p);
+    e2.warmUp();
     e2.drivetrain().setParams(sim::drivetrainFromDesign(d));
     e2.setThrottle(0.0);
     e2.setStarter(true);

@@ -393,6 +393,17 @@ load-dependent target. Cold oil costs power in the hydrodynamic friction term
 and pegs the pump on its relief valve; hot thin oil gives the power back and
 runs the pressure down. Start an engine cold and watch the friction fall.
 
+### Cold start
+
+The block - coolant and head, or fins on an air-cooled engine - has a
+temperature of its own that warms with the heat the engine rejects until the
+thermostat holds it, slowly at idle and quickly under load. A cold block is a
+cold chamber wall, so more of each charge's heat goes into the metal. The ECU
+reads it: it enriches the mixture (up to 20% on injection) because part of the
+fuel condenses on cold walls instead of burning, and it raises the idle by up
+to a quarter. A carburettor has a choke instead, cruder and richer (up to 30%),
+and the **CHOKE** lamp says it is on. Diesels need neither.
+
 ### Sound — `src/audio/EngineSound.cpp`
 
 The note is not sampled and not oscillator-based. The sim advances one step per
@@ -593,8 +604,6 @@ it is the clearest statement of what the change actually did.
   stand in for what those would remove, as does the knock induction time.
 - No dissociation at peak temperature, so the model slightly over-values a
   stoichiometric mixture against a rich one.
-- No thermal model of the block: wall temperature is a constant, so the oil
-  warms up but there is no cold-start enrichment.
 - The tyre model is longitudinal only, on one driven axle, with no relaxation
   length: there is no cornering, no individual wheels, and no differential.
 - Weight transfer uses a single CG-height-over-wheelbase number, and the

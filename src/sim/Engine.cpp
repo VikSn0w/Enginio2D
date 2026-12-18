@@ -154,6 +154,7 @@ void Engine::rebuild(bool preserveMotion) {
         m_omega      = 0.0;
         m_throttle   = 0.0;
         m_oilTemp    = m_p.oilStartTemp;
+        m_blockTemp  = m_p.oilStartTemp;
     }
     m_spool = 0.0;
     m_boostPressure = Thermo::pAmb;
@@ -470,7 +471,10 @@ void Engine::step(double dt) {
         // below, because torque follows timing within one firing where it takes
         // several cycles to follow the manifold. Running both loops hard makes
         // them fight, and the engine hunts by hundreds of rpm.
-        const double err  = (m_p.idleTargetRpm - m_rpmFilt) / m_p.idleTargetRpm;
+        // Fast idle when cold: up to a quarter more, falling away as it warms,
+        // which is what keeps a cold engine with thick oil from stalling.
+        const double idleTarget = m_p.idleTargetRpm * (1.0 + 0.25 * coldFraction());
+        const double err  = (idleTarget - m_rpmFilt) / m_p.idleTargetRpm;
         const double derr = -m_rpmRate / m_p.idleTargetRpm;
         m_idleIntegral = std::clamp(m_idleIntegral + err * dt * 0.25, 0.0, 1.0);
         m_idleCmd = std::clamp(m_idleIntegral + 0.35 * err + 0.25 * derr, 0.0, 1.0);
@@ -544,6 +548,18 @@ void Engine::step(double dt) {
     const double loadForMix = std::clamp(loadFrac, 0.0, 1.0);
     m_lambda = m_p.lambdaCruise + (m_p.lambdaPower - m_p.lambdaCruise) *
                                   std::clamp((loadFrac - 0.55) / 0.45, 0.0, 1.0);
+
+    // Cold-start enrichment. On cold walls part of the fuel condenses in the
+    // port and the chamber instead of burning, so a cold engine has to be fed
+    // more than it will use: an ECU reads the coolant and adds it, a
+    // carburettor has a choke that does it more crudely, and both give it back
+    // as the metal warms. Diesels inject into hot compressed air and need none.
+    if (m_p.fuelSystem == 0)      m_lambda *= 1.0 - 0.30 * coldFraction();
+    else if (!diesel)             m_lambda *= 1.0 - 0.20 * coldFraction();
+    // The chamber wall runs a fixed margin above the metal behind it, so a cold
+    // block is a cold wall: more heat lost to it, less work out of each charge.
+    const double wallTempNow = std::max(m_blockTemp,
+                                        m_p.wallTemp - (thermostatTemp() - m_blockTemp));
 
     // A carburettor is not told what to deliver: it meters fuel by the
     // depression a venturi makes, which goes with the square of airflow while
@@ -891,7 +907,7 @@ void Engine::step(double dt) {
         const double area = 2.0 * m_pistonArea + kPi * m_p.bore * (c.volume / m_pistonArea);
         // Detonation scrubs the boundary layer off the chamber walls, which is
         // what actually melts pistons.
-        const double dQwall = hc * area * (c.temperature - m_p.wallTemp) * dt *
+        const double dQwall = hc * area * (c.temperature - wallTempNow) * dt *
                               (1.0 + 2.0 * c.knockShock);
 
         // Motored pressure reference, integrated polytropically. dV per sub-step
@@ -971,6 +987,20 @@ void Engine::step(double dt) {
         m_collectorTemp[b] = Thermo::temperature(m_collectorEnergy[b] / m_collectorMass[b], 1.0);
         m_collectorPressure[b] = m_collectorMass[b] * Thermo::R * m_collectorTemp[b] /
                                  m_collectorVolEach;
+    }
+
+    // ---- Block -----------------------------------------------------------------
+    // Warms with the heat the engine rejects - more of it under load - until
+    // the thermostat holds it. Air-cooled engines have no thermostat as such,
+    // but their fins settle the same way. Stopped, it cools slowly.
+    {
+        const double duty = rpm() > 300.0
+            ? std::clamp(rpm() / 3000.0, 0.15, 1.0) * (0.35 + 0.65 * loadForMix) : 0.0;
+        if (duty > 0.0)
+            m_blockTemp += (thermostatTemp() - m_blockTemp) * std::min(1.0, dt * duty / 40.0);
+        else
+            m_blockTemp += (Thermo::tAmb - m_blockTemp) * std::min(1.0, dt / 900.0);
+        m_blockTemp = std::min(m_blockTemp, thermostatTemp());
     }
 
     // ---- Oil -----------------------------------------------------------------
@@ -1094,6 +1124,8 @@ Snapshot Engine::snapshot() const {
     s.knock            = static_cast<float>(std::clamp(m_knockLevel, 0.0, 1.0));
     s.knockRetard      = static_cast<float>(m_knockRetard);
     s.oilTemp          = static_cast<float>(m_oilTemp);
+    s.blockTemp        = static_cast<float>(m_blockTemp);
+    s.coldEnrich       = m_p.fuel.compressionIgnition ? 0.0f : static_cast<float>(coldFraction());
     s.oilPressure      = static_cast<float>(m_oilPressure * 1e-5);
     s.camAdvance       = static_cast<float>(m_camAdvance);
     s.valveFloat       = static_cast<float>(m_floatLoss);

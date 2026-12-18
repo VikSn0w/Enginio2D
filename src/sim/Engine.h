@@ -341,6 +341,8 @@ struct Snapshot {
     float knock            = 0.0f; // 0..1, smoothed
     float knockRetard      = 0.0f; // deg the ECU has pulled
     float oilTemp          = 0.0f; // K
+    float blockTemp        = 0.0f; // K, coolant / head
+    float coldEnrich       = 0.0f; // 0..1, how much cold-start enrichment is on
     float oilPressure      = 0.0f; // bar
     float camAdvance       = 0.0f; // deg of intake phaser authority in use
     float valveFloat       = 0.0f; // 0 = following the cam, 1 = fully floating
@@ -391,6 +393,7 @@ public:
     // Skip the warm-up. A dyno pull is done on a hot engine, never a cold one.
     void warmUp() {
         m_oilTemp = m_p.oilTempTarget;
+        m_blockTemp = thermostatTemp();
         for (std::size_t b = 0; b < m_bankCount; ++b) m_collectorWall[b] = 900.0;
         for (Cylinder& c : m_cyl) c.exWallTemp = 950.0;
     }
@@ -527,6 +530,16 @@ private:
     double m_camAdvance   = 0.0;   // deg, current phaser position
     double m_floatLoss    = 0.0;   // 0 = on the cam, 1 = fully floating
     double m_oilTemp      = Thermo::tAmb;
+    // The metal around the chambers - coolant and head on a liquid-cooled
+    // engine, fins on an air-cooled one. Cold, it sets a cold chamber wall, and
+    // it is what the ECU reads to enrich and to raise the idle.
+    double m_blockTemp    = Thermo::tAmb;
+    double thermostatTemp() const { return m_p.oilTempTarget - 5.0; }
+    // 1 stone cold (at ambient), 0 at the thermostat.
+    double coldFraction() const {
+        return std::clamp((thermostatTemp() - m_blockTemp) /
+                          std::max(thermostatTemp() - Thermo::tAmb, 1.0), 0.0, 1.0);
+    }
     double m_oilPressure  = 0.0;   // Pa gauge
     double m_fuelRate     = 0.0;   // kg/s, filtered
     double m_fuelAccum    = 0.0;   // kg burnt since the last averaging window
