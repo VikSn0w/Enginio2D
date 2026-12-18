@@ -123,9 +123,10 @@ struct EngineParams {
     // Crank angle at which each cylinder sits, relative to cylinder 1.
     // Inline-four, firing order 1-3-4-2.
     std::vector<double> phaseOffsets{0.0, 540.0, 180.0, 360.0};
-    // Which bank each cylinder belongs to. The physics runs one collector, but
-    // the exhaust synthesis needs this: a crossplane V8 only burbles because
-    // each bank's pulse train is uneven on its own.
+    // Which bank each cylinder belongs to. Both the collectors (one per bank
+    // when the header keeps the banks apart, see exhaustBanks) and the exhaust
+    // synthesis need it: a crossplane V8 only burbles because each bank's
+    // pulse train is uneven on its own.
     std::vector<int> cylinderBank{0, 0, 0, 0};
 
     ValveTiming intake { 350.0, 580.0, 0.0100, 0.032, 2, 1.00, 0.82 };

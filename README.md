@@ -598,8 +598,6 @@ it is the clearest statement of what the change actually did.
   but they do not carry the higher harmonics, the entropy waves, or the
   reflection off a second area change. The wave amplitude carries a calibration
   factor for the same reason.
-- The gas dynamics run one exhaust collector regardless of layout; the split
-  into per-bank collectors exists only in the sound synthesis.
 - No blowby and no crevice volumes; Woschni carries a calibration multiplier to
   stand in for what those would remove, as does the knock induction time.
 - No dissociation at peak temperature, so the model slightly over-values a
