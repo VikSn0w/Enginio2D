@@ -813,6 +813,8 @@ void drawLamps(ui::Ui& u, const sim::Snapshot& s, const sim::EngineParams& p,
         // pushed at a gearset that is still spinning.
         {ui::tr(ui::Str::LampStall), s.stalled, pal.alert},
         {ui::tr(ui::Str::LampSpin),  s.wheelSlip > 0.30f, pal.alert},
+        {ui::tr(s.looped ? ui::Str::LampLooped : ui::Str::LampWheelie),
+         s.looped || s.pitchDeg > 1.0f, pal.alert},
         {ui::tr(ui::Str::LampGrind), s.gearGrind > 0.05f, pal.alert},
         {ui::tr(ui::Str::LampLimit), s.rpm > static_cast<float>(p.redline) - 100.0, pal.alert},
     };
@@ -1117,6 +1119,8 @@ int main() {
         gui.readout(ui::tr(ui::Str::ClutchSlip), fmt("%.0f rpm", s.clutchSlip));
         gui.readout(ui::tr(ui::Str::WheelSlip), fmt("%.0f %%", s.wheelSlip * 100.0f),
                     s.wheelSlip > 0.30f ? palette.alert : palette.text);
+        gui.readout(ui::tr(ui::Str::PitchReadout), fmt("%.1f deg", s.pitchDeg),
+                    s.pitchDeg > 1.0f ? palette.alert : palette.text);
         gui.readout(ui::tr(ui::Str::LampKnock), fmt("%.0f %%", s.knock * 100.0f),
                     s.knock > 0.05f ? palette.alert : palette.text);
 

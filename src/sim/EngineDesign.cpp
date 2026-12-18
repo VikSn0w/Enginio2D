@@ -628,6 +628,10 @@ DrivetrainParams drivetrainFromDesign(const EngineDesign& din) {
     t.clutchBite     = d.clutchBite;
     t.driveRear      = d.driveRear;
     t.cgHeightRatio  = d.cgHeightRatio;
+    // Short for a motorcycle, long for a car: it only sets how fast a wheelie
+    // develops, so the mass is a good enough guide to which.
+    t.wheelbase      = d.vehicleMass < 600.0 ? 1.45 : 2.6;
+    t.wheelieControl = d.wheelieControl;
     t.wheelInertia   = d.wheelInertia;
     t.transmissionEff= d.transmissionEff;
     // The lever will not go in until the clutch is most of the way to the
@@ -926,7 +930,10 @@ EngineDesign makeSuperbike() {
     // car does not, so the overall ratio folds that in with the chain: about
     // 2.07 by 2.9. Leaving it out gears a 600 for 550 km/h.
     d.finalDrive = 6.05; d.wheelRadius = 0.30; d.vehicleMass = 250.0;
-    d.tyreGrip = 1.15; d.driveShare = 0.85;   // a bike squats onto its rear tyre
+    // Rider aboard: about half the weight on the rear at rest, and a high centre
+    // of mass on a short wheelbase - which is what loads the rear under power,
+    // and what lifts the front.
+    d.tyreGrip = 1.15; d.driveShare = 0.52; d.cgHeightRatio = 0.50;
     d.dragArea = 0.35; d.clutchCapacity = 140.0; d.brakeTorque = 900.0;
     d.accentHue = 105.0; d.coverHue = 100.0; d.coverSat = 50.0;
     return d;
@@ -961,7 +968,10 @@ EngineDesign makeVTwin() {
     d.gears = {3.20, 2.10, 1.55, 1.24, 1.00, 0.90, 0.82, 0.76};
     // Primary reduction and belt drive together, as above.
     d.finalDrive = 3.90; d.wheelRadius = 0.33; d.vehicleMass = 340.0;
-    d.tyreGrip = 1.15; d.driveShare = 0.85;   // a bike squats onto its rear tyre
+    // Rider aboard: about half the weight on the rear at rest, and a high centre
+    // of mass on a short wheelbase - which is what loads the rear under power,
+    // and what lifts the front.
+    d.tyreGrip = 1.15; d.driveShare = 0.52; d.cgHeightRatio = 0.50;
     d.dragArea = 0.60; d.clutchCapacity = 260.0; d.brakeTorque = 1100.0;
     d.accentHue = 32.0; d.coverHue = 30.0; d.coverSat = 25.0; d.blockShade = 22.0;
     return d;
@@ -1046,7 +1056,10 @@ EngineDesign makeDucati900() {
     // As with any bike, the primary reduction lives between the crank and the
     // gearbox, so it folds in with the chain here: 2.0 by 15/38.
     d.finalDrive = 5.07; d.wheelRadius = 0.318;
-    d.tyreGrip = 1.15; d.driveShare = 0.85;   // a bike squats onto its rear tyre
+    // Rider aboard: about half the weight on the rear at rest, and a high centre
+    // of mass on a short wheelbase - which is what loads the rear under power,
+    // and what lifts the front.
+    d.tyreGrip = 1.15; d.driveShare = 0.52; d.cgHeightRatio = 0.50;
     d.vehicleMass = 285.0;        // 185 kg dry, plus fluids and a rider
     d.dragArea = 0.55;            // naked bike and an upright rider
     d.clutchCapacity = 120.0; d.brakeTorque = 950.0;
@@ -1170,7 +1183,7 @@ namespace {
     X(primaryLength) X(primaryDia) X(collectorVol) X(header) X(muffler)        \
     X(gearCount) X(finalDrive) X(wheelRadius) X(vehicleMass) X(dragArea)       \
     X(tyreGrip) X(driveShare)                                                  \
-    X(clutchCapacity) X(brakeTorque) X(reverseGear)                                               X(clutchFreePlay) X(clutchBite) X(driveRear) X(cgHeightRatio)                  X(wheelInertia) X(transmissionEff)                                         \
+    X(clutchCapacity) X(brakeTorque) X(reverseGear) X(wheelieControl)                                               X(clutchFreePlay) X(clutchBite) X(driveRear) X(cgHeightRatio)                  X(wheelInertia) X(transmissionEff)                                         \
     X(theme) X(accentHue) X(coverHue) X(coverSat) X(blockShade)                \
     X(showCutaway) X(showTopView)
 

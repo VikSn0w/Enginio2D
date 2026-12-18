@@ -448,6 +448,10 @@ const char* const kEn[] = {
     " N m at the wheels",                      // GbAtWheels
     "stop before selecting reverse",           // GbReverseMoving
     "REVERSE GEAR",                            // ReverseGear
+    "WHEELIE",                                 // LampWheelie
+    "Pitch",                                   // PitchReadout
+    "LOOPED",                                  // LampLooped
+    "WHEELIE CONTROL",                         // WheelieControl
 };
 
 const char* const kIt[] = {
@@ -889,6 +893,10 @@ const char* const kIt[] = {
     " N m alle ruote",                         // GbAtWheels
     "fermati prima di mettere la retro",       // GbReverseMoving
     "RETROMARCIA",                             // ReverseGear
+    "IMPENNA",                                 // LampWheelie
+    "Beccheggio",                              // PitchReadout
+    "RIBALTA",                                 // LampLooped
+    "ANTI-IMPENNATA",                          // WheelieControl
 };
 
 static_assert(sizeof(kEn) / sizeof(kEn[0]) == static_cast<std::size_t>(Str::Count),

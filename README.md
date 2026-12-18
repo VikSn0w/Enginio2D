@@ -464,6 +464,24 @@ driven axle includes longitudinal **weight transfer**, which is why a
 rear-drive car hooks up harder the more it accelerates and a front-drive one
 runs out of grip doing the same thing.
 
+### Wheelies
+
+A rear-driven vehicle pitches about its rear contact patch. While the drive
+force times the height of the centre of mass is less than the weight times its
+distance ahead of the axle, the front stays down and that difference is just
+weight transfer. Once the drive force wins, the front lifts, the whole weight
+goes on the rear tyre and the front brake stops working; as it rises the centre
+of mass swings back over the axle until, at the balance point, nothing holds it
+down. Past that it goes over backwards: the vehicle stops dead, in neutral,
+and the **LOOPED** lamp says why. Close the throttle - and pull the clutch, since
+a slipping clutch passes its full capacity regardless - when **WHEELIE** lights.
+
+The motorcycle presets carry about half their weight on the rear with a rider
+aboard and a centre of mass half a wheelbase high, which puts the wheelie at
+about 1 g: reachable in first on anything sporty, as it is on the road. The
+2022 MT-10 has **wheelie control**, a design option that cuts the ignition
+while the front is up past eight degrees and lets it back in below four.
+
 ### Threading
 
 The physics runs on the audio thread, which owns the engine. The editor never
@@ -579,8 +597,9 @@ it is the clearest statement of what the change actually did.
   warms up but there is no cold-start enrichment.
 - The tyre model is longitudinal only, on one driven axle, with no relaxation
   length: there is no cornering, no individual wheels, and no differential.
-- Weight transfer uses a single CG-height-over-wheelbase number and never lifts
-  a wheel, so it cannot wheelie or nose-dive.
+- Weight transfer uses a single CG-height-over-wheelbase number, and the
+  wheelbase is a guess from the mass (1.45 m under 600 kg, 2.6 m above). It
+  lifts the front but never the rear: no stoppies, and no nose-dive.
 - Synchros are not modelled as such: with the clutch down any forward gear
   goes in. Reverse, having none, needs the car stopped.
 - Only cylinder 1 is drawn in section; the others appear in the top view.

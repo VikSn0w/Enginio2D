@@ -508,7 +508,7 @@ void Engine::step(double dt) {
     double peakForFriction = 0.0;
 
     const double meanPistonSpeed = 2.0 * m_p.stroke * std::abs(m_omega) / (2.0 * kPi);
-    const bool   fuelCut = !m_ignition || rpm() > m_p.redline;
+    const bool   fuelCut = !m_ignition || rpm() > m_p.redline || m_drive.wheelieCut();
 
     // ---- Cam phaser ----------------------------------------------------------
     // Advanced at low speed, where an early intake close traps the most charge;
@@ -1062,6 +1062,8 @@ Snapshot Engine::snapshot() const {
     s.gearGrind        = static_cast<float>(m_drive.grind());
     s.reverseRefused   = m_drive.reverseRefused();
     s.hasReverse       = m_drive.params().reverseRatio > 0.0;
+    s.pitchDeg         = static_cast<float>(m_drive.pitch() * 57.2957795);
+    s.looped           = m_drive.looped();
     // A stalled engine is one the ignition is on for that is not turning. It is
     // only reachable now that the clutch is the driver's: before, the coupling
     // let go on its own long before the crank could be dragged down.

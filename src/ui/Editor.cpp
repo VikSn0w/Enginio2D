@@ -532,6 +532,7 @@ void Editor::body(Ui& ui, sim::EngineDesign& d, EditorResult& r,
         touch(ui.slider(tr(Str::TyreGrip), d.tyreGrip, 0.30, 2.20, "%.2f", 0.01));
         touch(ui.slider(tr(Str::WeightOnDrivenWheels), d.driveShare, 0.15, 1.00, "%.0f %%", 0.01));
         touch(ui.toggle(tr(Str::RearWheelDrive), d.driveRear));
+        touch(ui.toggle(tr(Str::WheelieControl), d.wheelieControl));
         touch(ui.slider(tr(Str::CgHeightWheelbase), d.cgHeightRatio, 0.0, 0.60, "%.2f", 0.01));
         ui.note(tr(Str::NoteHowMuchWeight));
         ui.note(tr(Str::NoteZeroDisables));

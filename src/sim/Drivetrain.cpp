@@ -201,7 +201,10 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     // grip doing the same thing.
     const double transfer = m_p.cgHeightRatio * m_p.mass * m_accel *
                             (m_p.driveRear ? 1.0 : -1.0);
-    const double load = std::max(0.0, m_p.driveShare * m_p.mass * kGravity + transfer);
+    // Front wheel in the air: the whole weight is on the driven rear.
+    const bool wheelie = m_pitch > 0.0;
+    const double load = wheelie ? m_p.mass * kGravity
+                                : std::max(0.0, m_p.driveShare * m_p.mass * kGravity + transfer);
 
     // Slip ratio into a simplified Pacejka curve: force rises steeply, peaks
     // around a fifth of slip, then falls away to the sliding coefficient. That
@@ -239,7 +242,8 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     const double rolling = std::abs(m_speed) > 0.05 ? m_p.rollingCoef * m_p.mass * kGravity : 0.0;
     // The undriven axle can only ever brake, and only as hard as its own share
     // of the weight will hold.
-    const double otherLoad = std::max(0.0, (1.0 - m_p.driveShare) * m_p.mass * kGravity - transfer);
+    const double otherLoad = wheelie ? 0.0
+                           : std::max(0.0, (1.0 - m_p.driveShare) * m_p.mass * kGravity - transfer);
     const double brakeForce = std::min(m_brake * m_p.brakeTorque * (1.0 - m_p.driveShare) / rw,
                                        m_p.tyreGrip * otherLoad);
 
@@ -248,6 +252,47 @@ double Drivetrain::step(double dt, double engineOmega, double engineInertia) {
     else if (m_speed < -0.001) net += rolling + brakeForce;
 
     m_accel += (net / m_p.mass - m_accel) * std::min(1.0, 12.0 * dt);
+
+    // ---- Pitch: wheelies ------------------------------------------------------
+    // Taking moments about the rear contact patch, the drive force acts at the
+    // height of the centre of mass and the weight at its distance ahead of the
+    // axle. While the first is the smaller the front stays planted and all of
+    // this is the static weight transfer above. Once it wins, the front lifts,
+    // and as it rises the centre of mass swings back over the axle - less
+    // weight holding it down, more leverage lifting it - until, at the balance
+    // point, nothing does. Past it the bike goes over backwards: this model
+    // stops it dead, in neutral, and says so. Before that, a rider closes the
+    // throttle - or the electronics do it for them.
+    m_loopTimer = std::max(0.0, m_loopTimer - dt);
+    if (m_p.driveRear) {
+        const double L = std::max(0.8, m_p.wheelbase);
+        const double h = m_p.cgHeightRatio * L;               // CG height
+        const double a = (1.0 - m_p.driveShare) * L;           // CG ahead of the axle
+        const double c = std::cos(m_pitch), s = std::sin(m_pitch);
+        const double moment = m_tractionForce * (h * c + a * s) -
+                              m_p.mass * kGravity * (a * c - h * s);
+        if (m_pitch > 0.0 || moment > 0.0) {
+            const double inertia = m_p.mass * (h * h + a * a) + 1.0;
+            m_pitchRate += moment / inertia * dt;
+            m_pitch += m_pitchRate * dt;
+            const double balance = std::atan2(a, std::max(h, 1.0e-3));
+            if (m_pitch >= balance) {
+                m_loopTimer = 3.0;
+                m_pitch = m_pitchRate = 0.0;
+                m_speed = m_wheelOmega = m_accel = 0.0;
+                m_gear = 0;
+                m_pendingTimer = 0.0;
+            }
+            if (m_pitch <= 0.0)     { m_pitch = 0.0; m_pitchRate = 0.0; }   // lands, no bounce
+        }
+    } else {
+        m_pitch = m_pitchRate = 0.0;
+    }
+    // Cut above eight degrees, resume below four: the hysteresis is what lets
+    // it hold a low wheelie instead of chattering on one threshold.
+    if (!m_p.wheelieControl)          m_wheelieCut = false;
+    else if (m_pitch > 0.140)         m_wheelieCut = true;
+    else if (m_pitch < 0.070)         m_wheelieCut = false;
     const double before = m_speed;
     m_speed += net / m_p.mass * dt;
     // Brakes, rolling resistance and drag can bring the car to rest but never

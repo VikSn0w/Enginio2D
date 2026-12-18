@@ -176,6 +176,10 @@ enum class Str {
     GbAtWheels,
     GbReverseMoving,
     ReverseGear,
+    LampWheelie,
+    PitchReadout,
+    LampLooped,
+    WheelieControl,
     Count
 };
 

@@ -358,6 +358,8 @@ struct Snapshot {
     float gearGrind        = 0.0f; // decays after a shift the gearbox refused
     bool  reverseRefused   = false; // that refusal was reverse asked for on the move
     bool  hasReverse       = false;
+    float pitchDeg         = 0.0f; // front up, degrees
+    bool  looped           = false; // went over backwards; shown for a few seconds
     bool  stalled          = false;
     int   cylinderCount    = 0;
     std::array<CylinderView, kMaxCylinders> cyl{};

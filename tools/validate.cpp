@@ -111,6 +111,7 @@ DriveResult drive(const sim::EngineDesign& d) {
         e.drivetrain().setGear(1);
 
         double shiftTimer = -1.0;    // >= 0 while a gear change is under way
+        bool wheelieLift = false;
         long   slipSamples = 0, spinSamples = 0;
         const int total = static_cast<int>(12.0 * 44100);
         for (int s = 0; s < total; ++s) {
@@ -129,8 +130,16 @@ DriveResult drive(const sim::EngineDesign& d) {
                 e.setThrottle(0.2);
             } else {
                 // Feed the clutch out over the first second, as a launch is.
+                // On a bike, shut it when the front comes up, as anyone riding
+                // one would; left open, a wheelie goes over backwards.
                 pedal = std::max(0.0, 1.0 - t / 1.0);
-                e.setThrottle(0.85);
+                const float pitch = e.snapshot().pitchDeg;
+                if (pitch > 6.0f) wheelieLift = true;
+                else if (pitch < 2.0f) wheelieLift = false;
+                e.setThrottle(wheelieLift ? 0.15 : 0.85);
+                // A slipping clutch passes its full capacity whatever the
+                // throttle says, so the clutch comes in too.
+                if (wheelieLift) pedal = std::max(pedal, 0.6);
                 if (rpm > d.redline * 0.94 &&
                     e.drivetrain().gear() < e.drivetrain().gearCount())
                     shiftTimer = 0.0;
@@ -176,6 +185,7 @@ DriveResult drive(const sim::EngineDesign& d) {
         }
 
         double shiftTimer = -1.0, throttle = 1.0, pedal = 1.0, lastShift = -1.0;
+        bool pitchHigh = false;
         const int total = static_cast<int>(15.0 * 44100);
         for (int s = 0; s < total && r.launch100s == 0.0; ++s) {
             const double t = s * kDt;
@@ -191,6 +201,7 @@ DriveResult drive(const sim::EngineDesign& d) {
             } else {
                 pedal = std::max(0.0, 1.0 - t / 0.5);
                 e.setThrottle(throttle);
+                if (pitchHigh) pedal = std::max(pedal, 0.6);
                 // Only once the clutch is home: a slipping clutch lets the
                 // engine reach the redline with the car barely moving.
                 // and not straight after a change, before the revs have come
@@ -207,10 +218,15 @@ DriveResult drive(const sim::EngineDesign& d) {
                 const sim::Snapshot snap = e.snapshot();
                 // A driver feeds the throttle against the grip: back off past
                 // the slip peak, give it back once the tyre hooks up again.
-                // At human speed: this runs every 1.45 ms, so about 0.15 s to
-                // come off and 0.3 s to go back in, never below half.
-                throttle = snap.wheelSlip > 0.25f ? std::max(0.5, throttle - 0.01)
-                                                  : std::min(1.0, throttle + 0.005);
+                // At human speed: this runs every 1.45 ms, so about 0.1 s to
+                // come off and 0.3 s to go back in.
+                // And against the front lifting: a bike's limit off the line
+                // is usually the wheelie, not the tyre.
+                const bool tooMuch = snap.wheelSlip > 0.25f || snap.pitchDeg > 8.0f;
+                if (snap.pitchDeg > 10.0f) pitchHigh = true;
+                else if (snap.pitchDeg < 3.0f) pitchHigh = false;
+                throttle = tooMuch ? std::max(0.3, throttle - 0.01)
+                                   : std::min(1.0, throttle + 0.005);
                 if (snap.speedKph >= 100.0) r.launch100s = t;
                 if (snap.stalled) break;
             }

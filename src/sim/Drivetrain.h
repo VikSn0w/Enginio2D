@@ -39,6 +39,12 @@ struct DrivetrainParams {
     double driveShare   = 0.52;    // fraction of static weight over the driven wheels
     bool   driveRear    = true;    // which end is driven, for the weight transfer
     double cgHeightRatio= 0.22;    // CG height / wheelbase, sets how much transfers
+    // Only sets how quickly a wheelie develops; how *readily* it does is all
+    // in the two ratios above. Taken from the mass when built from a design.
+    double wheelbase    = 2.6;     // m
+    // Electronic wheelie control: cuts the ignition while the front is up past
+    // a few degrees, the way a modern superbike's IMU does.
+    bool   wheelieControl = false;
     double wheelInertia = 1.6;     // kg m^2, driven wheels + hubs + brakes + shafts
     double gearboxInertia = 0.022; // kg m^2 on the gearbox input side
     double transmissionEff = 0.92; // gears and final drive
@@ -90,6 +96,9 @@ public:
     double wheelTorque() const { return m_wheelTorque; }         // N m
     double wheelSlip() const   { return m_wheelSlip; }           // 0 = gripping, 1 = spinning
     double wheelOmega() const  { return m_wheelOmega; }          // rad/s, driven wheels
+    double pitch() const       { return m_pitch; }               // rad, > 0 with the front up
+    bool   wheelieCut() const  { return m_wheelieCut; }          // ask the engine to cut
+    bool   looped() const      { return m_loopTimer > 0.0; }     // went over backwards
     double tractionForce() const { return m_tractionForce; }     // N at the contact patch
     double brake() const       { return m_brake; }
     // Decays after a shift the gearbox refused, for the readout and the noise.
@@ -120,6 +129,10 @@ private:
     double m_wheelSlip  = 0.0;    // 0 = gripping, 1 = spinning
     double m_tractionForce = 0.0; // N
     double m_accel      = 0.0;    // m/s^2, filtered, for the weight transfer
+    double m_pitch      = 0.0;    // rad about the rear contact patch, front up
+    double m_pitchRate  = 0.0;    // rad/s
+    bool   m_wheelieCut = false;
+    double m_loopTimer  = 0.0;    // s left showing that it went over
     double m_inputOmega = 0.0;
     double m_shiftTimer = 0.0;
     double m_grind      = 0.0;
