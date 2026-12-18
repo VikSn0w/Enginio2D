@@ -162,6 +162,17 @@ the editor says which it is using. Regenerate the files from that table with
 build\enginio_validate.exe --export-presets presets
 ```
 
+**Assignments** opens `exercises/*.json`: a starting preset, a set of fields
+that may not be touched, and targets the dyno or the design summary has to
+meet. Seven ship, roughly in order of difficulty: more low-end torque, fix the
+cruiser's valve float, move the 2.0's power peak up, cut the flat-plane V8's
+overlap without losing its power, 80 kW from the Panda without a turbo, more
+torque from the diesel at the same boost, and 60 kW a litre from the
+Cinquecento. Each one is checked to fail from its start and to have at least
+one solution. The metrics an objective can name are the dyno peaks,
+`specificOutput` (kW per litre) and everything in the design summary, such as
+`overlap`, `lsa` or `valveFloatRpm`.
+
 A design is one flat JSON object, one field per line, so it reads, diffs and
 hand-edits cleanly and anything else can generate one:
 

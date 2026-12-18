@@ -1,0 +1,20 @@
+{
+  "format": "enginio2d-exercise",
+  "version": 1,
+  "title": "Sixty kilowatts a litre",
+  "instructions": "The Cinquecento's 1.1 makes 37 kW per litre: an honest single-cam economy engine. Take it to 60 kW per litre without a turbo or supercharger and without changing bore, stroke or cylinder count. This one needs almost everything: the valvetrain, the head, the cams, the fuel, the compression, the redline and the induction to match.",
+  "startPreset": "Fiat Cinquecento Sporting (1997)",
+  "lockedFields": [
+    "bore",
+    "stroke",
+    "cylinders",
+    "charger"
+  ],
+  "objectives": [
+    {
+      "metric": "specificOutput",
+      "op": ">=",
+      "value": 60
+    }
+  ]
+}
