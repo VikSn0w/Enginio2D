@@ -593,6 +593,22 @@ it is the clearest statement of what the change actually did.
   Fitting short runners to every preset would flatter the numbers at the cost
   of describing engines that do not exist, so the presets keep realistic
   lengths and this stays on the list.
+
+  Where it comes from, measured on the stock 2.0 at full throttle: volumetric
+  efficiency is already 0.99 at 1500 rpm, peaks at 1.05 around 3300 and falls
+  to 0.70 at the 7600 limiter, where a real engine of that spec runs roughly
+  0.85, 0.97 at 4000-4500 and 0.85. Not the culprits: valve float (well above
+  the redline), valve flow (30% more discharge coefficient lifts the top end
+  only slightly), throttle and plenum, cam timing (no IVC between 40 and 58
+  degrees ABDC moves the peak off 3200-3500). The runner is: opening it from
+  37 to 60 mm takes the 7600 rpm figure from 0.70 to 0.81. Its loss terms are
+  large - the linear "viscous" term alone is about 9 kPa at peak flow where
+  Darcy friction for 300 x 37 mm is about 0.5 kPa - but cutting them to
+  physical size mostly strengthens the ram (VE 1.14 at 3500, too much for a
+  road engine) and moves the peak only to about 3800. What pins it is the
+  lumped column and its single delayed echo; the fix is a 1D method-of-
+  characteristics solver in the runners, after which every preset needs
+  re-tuning against its published curve.
 - The runner waves are a single reflection on a delay line, not a 1D gas
   dynamics solver: they place the first echo correctly and get its sign right,
   but they do not carry the higher harmonics, the entropy waves, or the
